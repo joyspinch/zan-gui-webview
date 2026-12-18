@@ -1,0 +1,26 @@
+{
+  "browser_container_hardening": {
+    "arc": true,
+    "out": "tests/conformance/browser_container_hardening.out",
+    "src": "tests/conformance/browser_container_hardening.zan"
+  },
+  "conformance_gui_webview_interop": {
+    "flags": [
+      "@root/src/Zan/Gui/WebView/WebView.zan",
+      "@root/src/Zan/Gui/WebView/WebView2.zan"
+    ],
+    "out": "tests/conformance/gui_webview_interop.out",
+    "src": "tests/gui/webview_interop_test.zan"
+  },
+  "gui_webview_macos": {
+    "flags": [
+      "--subsystem",
+      "console"
+    ],
+    "out": "tests/gui/webview_macos_test.out",
+    "platforms": [
+      "APPLE"
+    ],
+    "src": "tests/gui/webview_macos_test.zan"
+  }
+}
