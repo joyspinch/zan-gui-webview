@@ -15,7 +15,7 @@ internal class LinuxWebViewInstance {
     public int LastStatus;
     public bool DevToolsEnabled;
     public bool MenuEnabled;
-    public List<string> MsgQueue;
+    public Queue<string> MsgQueue;
     public int DroppedCount;
     public List<string> HandlerNames;
     public Dict<string, ulong> HandlerSignalIds;
@@ -31,7 +31,7 @@ internal class LinuxWebViewInstance {
         this.LastStatus = 0;
         this.DevToolsEnabled = false;
         this.MenuEnabled = true;
-        this.MsgQueue = new List<string>();
+        this.MsgQueue = new Queue<string>();
         this.DroppedCount = 0;
         this.HandlerNames = new List<string>();
         this.HandlerSignalIds = new Dict<string, ulong>();

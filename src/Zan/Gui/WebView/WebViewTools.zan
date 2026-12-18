@@ -77,7 +77,9 @@ public class WebViewTools {
     public bool LoadFile(string path, string folder) {
         #if MACOS
         if (Handle() == 0 || !path.StartsWith("/") || !folder.StartsWith("/")) { return false; }
-        return Wk.Two(MacWebView.Get(Handle()).WebView, "loadFileURL:allowingReadAccessToURL:", Wk.FileUrl(path), Wk.FileUrl(folder)) != 0;
+        MacWebViewInstance inst = MacWebView.Get(Handle());
+        if (inst == null) { return false; }
+        return Wk.Two(inst.WebView, "loadFileURL:allowingReadAccessToURL:", Wk.FileUrl(path), Wk.FileUrl(folder)) != 0;
         #else
         return false;
         #endif
@@ -94,7 +96,9 @@ public class WebViewTools {
     public bool SetMediaSuspended(bool suspended) {
         #if MACOS
         if (Handle() == 0) { return false; }
-        nint wv = MacWebView.Get(Handle()).WebView;
+        MacWebViewInstance inst = MacWebView.Get(Handle());
+        if (inst == null) { return false; }
+        nint wv = inst.WebView;
         if (!Wk.Has(wv, "setAllMediaPlaybackSuspended:completionHandler:")) { return false; }
         Wk.Two(wv, "setAllMediaPlaybackSuspended:completionHandler:", suspended ? (nint)1 : (nint)0, (nint)0);
         return true;
@@ -105,7 +109,9 @@ public class WebViewTools {
     public bool PauseMedia() {
         #if MACOS
         if (Handle() == 0) { return false; }
-        nint wv = MacWebView.Get(Handle()).WebView;
+        MacWebViewInstance inst = MacWebView.Get(Handle());
+        if (inst == null) { return false; }
+        nint wv = inst.WebView;
         if (!Wk.Has(wv, "pauseAllMediaPlaybackWithCompletionHandler:")) { return false; }
         Wk.One(wv, "pauseAllMediaPlaybackWithCompletionHandler:", (nint)0);
         return true;
@@ -116,7 +122,9 @@ public class WebViewTools {
     public bool Print() {
         #if MACOS
         if (Handle() == 0) { return false; }
-        nint wv = MacWebView.Get(Handle()).WebView;
+        MacWebViewInstance inst = MacWebView.Get(Handle());
+        if (inst == null) { return false; }
+        nint wv = inst.WebView;
         if (!Wk.Has(wv, "printOperationWithPrintInfo:")) { return false; }
         nint op = Wk.One(wv, "printOperationWithPrintInfo:", Wk.Send(Wk.Class("NSPrintInfo"), "sharedPrintInfo"));
         return Wk.Bool(op, "runOperation");
@@ -127,7 +135,9 @@ public class WebViewTools {
     public bool SetMagnification(double factor) {
         #if MACOS
         if (Handle() == 0 || factor < 0.25 || factor > 5.0) { return false; }
-        NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, MacWebView.Get(Handle()).WebView, Wk.Sel("setMagnification:"), factor);
+        MacWebViewInstance inst = MacWebView.Get(Handle());
+        if (inst == null) { return false; }
+        NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, Wk.Sel("setMagnification:"), factor);
         return true;
         #else
         return false;
@@ -135,7 +145,10 @@ public class WebViewTools {
     }
     public string GetUserAgent() {
         #if MACOS
-        if (Handle() != 0) { return Wk.Read(MacWebView.Get(Handle()).WebView, "customUserAgent"); }
+        if (Handle() != 0) {
+            MacWebViewInstance inst = MacWebView.Get(Handle());
+            if (inst != null) { return Wk.Read(inst.WebView, "customUserAgent"); }
+        }
         #endif
         return "";
     }
@@ -143,7 +156,10 @@ public class WebViewTools {
         #if MACOS
         if (view == null) { return false; }
         view.Options.UserAgent = ua;
-        if (Handle() != 0) { Wk.One(MacWebView.Get(Handle()).WebView, "setCustomUserAgent:", ua == "" ? (nint)0 : Wk.Str(ua)); }
+        if (Handle() != 0) {
+            MacWebViewInstance inst = MacWebView.Get(Handle());
+            if (inst != null) { Wk.One(inst.WebView, "setCustomUserAgent:", ua == "" ? (nint)0 : Wk.Str(ua)); }
+        }
         return true;
         #else
         return false;
@@ -291,7 +307,9 @@ public class WebViewTools {
     public bool SetBackgroundColor(int red, int green, int blue) {
         #if MACOS
         if (Handle() == 0 || red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) { return false; }
-        nint wv = MacWebView.Get(Handle()).WebView;
+        MacWebViewInstance inst = MacWebView.Get(Handle());
+        if (inst == null) { return false; }
+        nint wv = inst.WebView;
         if (!Wk.Has(wv, "setUnderPageBackgroundColor:")) { return false; }
         nint color = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, Wk.Class("NSColor"), Wk.Sel("colorWithSRGBRed:green:blue:alpha:"),
             (double)red / 255.0, (double)green / 255.0, (double)blue / 255.0, 1.0);

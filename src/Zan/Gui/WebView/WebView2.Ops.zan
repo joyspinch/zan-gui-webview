@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Zan.Gui;
 
 namespace Zan.Gui.WebView;
@@ -301,23 +302,22 @@ public partial class WebView2 {
     }
 
     public void PushMessage(string line) {
-        if (msgQ == null) { msgQ = new List<string>(); }
-        if (msgQ.Count >= 128) {
-            msgQ.RemoveAt(0);
+        if (msgQ == null) { msgQ = new Queue<string>(); }
+        if (msgQ.Count() >= 128) {
+            msgQ.Dequeue();
             msgDrops = msgDrops + 1;
         }
-        msgQ.Add(line);
+        msgQ.Enqueue(line);
     }
 
     public string TakeMessage() {
-        if (msgQ == null || msgQ.Count == 0) { return ""; }
-        string m = msgQ[0];
-        msgQ.RemoveAt(0);
+        if (msgQ == null || msgQ.Count() == 0) { return ""; }
+        string m = msgQ.Dequeue();
         return m;
     }
 
     public int PendingMessages() {
-        return msgQ == null ? 0 : msgQ.Count;
+        return msgQ == null ? 0 : msgQ.Count();
     }
 
     public int DroppedMessages() { return msgDrops; }

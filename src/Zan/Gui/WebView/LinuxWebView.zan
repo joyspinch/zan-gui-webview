@@ -536,11 +536,11 @@ internal static class LinuxWebView {
                 }
             }
         }
-        if (inst.MsgQueue.Count >= 256) {
+        if (inst.MsgQueue.Count() >= 256) {
             inst.DroppedCount = inst.DroppedCount + 1;
             return;
         }
-        inst.MsgQueue.Add(name + "\t" + body);
+        inst.MsgQueue.Enqueue(name + "\t" + body);
     }
 
     public static bool HasBridge() {
@@ -607,15 +607,14 @@ internal static class LinuxWebView {
 
     public static string TakeMessage(int h) {
         LinuxWebViewInstance inst = LinuxWebView.Get(h);
-        if (inst == null || inst.MsgQueue.Count == 0) { return ""; }
-        string msg = inst.MsgQueue[0];
-        inst.MsgQueue.RemoveAt(0);
+        if (inst == null || inst.MsgQueue.Count() == 0) { return ""; }
+        string msg = inst.MsgQueue.Dequeue();
         return msg;
     }
 
     public static int PendingMessages(int h) {
         LinuxWebViewInstance inst = LinuxWebView.Get(h);
-        return inst == null ? 0 : inst.MsgQueue.Count;
+        return inst == null ? 0 : inst.MsgQueue.Count();
     }
 
     public static int DroppedMessages(int h) {

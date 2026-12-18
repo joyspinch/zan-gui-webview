@@ -39,7 +39,7 @@ internal class MacWebViewInstance {
     public string LastRequestUrl;
     public int NavSeq;
     public int LastStatus;
-    public List<string> MsgQueue;
+    public Queue<string> MsgQueue;
     public int DroppedCount;
     public List<string> HandlerNames;
 
@@ -52,7 +52,7 @@ internal class MacWebViewInstance {
         this.LastRequestUrl = "";
         this.NavSeq = 0;
         this.LastStatus = 0;
-        this.MsgQueue = new List<string>();
+        this.MsgQueue = new Queue<string>();
         this.DroppedCount = 0;
         this.HandlerNames = new List<string>();
     }
@@ -162,11 +162,11 @@ internal static class MacWebView {
             inst.Events.Add(new WkEvent("message", name + "\t" + body));
             return;
         }
-        if (inst.MsgQueue.Count >= 256) {
+        if (inst.MsgQueue.Count() >= 256) {
             inst.DroppedCount = inst.DroppedCount + 1;
             return;
         }
-        inst.MsgQueue.Add(name + "\t" + body);
+        inst.MsgQueue.Enqueue(name + "\t" + body);
     }
 
     internal static MacWebViewInstance Get(int h) {
@@ -452,15 +452,14 @@ internal static class MacWebView {
 
     public static string TakeMessage(int h) {
         MacWebViewInstance inst = MacWebView.Get(h);
-        if (inst == null || inst.MsgQueue.Count == 0) { return ""; }
-        string s = inst.MsgQueue[0];
-        inst.MsgQueue.RemoveAt(0);
+        if (inst == null || inst.MsgQueue.Count() == 0) { return ""; }
+        string s = inst.MsgQueue.Dequeue();
         return s;
     }
 
     public static int PendingMessages(int h) {
         MacWebViewInstance inst = MacWebView.Get(h);
-        return inst != null ? inst.MsgQueue.Count : 0;
+        return inst != null ? inst.MsgQueue.Count() : 0;
     }
 
     public static int DroppedMessages(int h) {

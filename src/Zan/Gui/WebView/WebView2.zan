@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Zan.Gui;
 
 namespace Zan.Gui.WebView;
@@ -54,7 +55,7 @@ public partial class WebView2 {
     public string cookieDetailsResult;
     public List<WebCookie> cookieListResult;
     // JS→native 消息桥：页面 postMessage 进入有界队列，宿主逐帧取走。
-    public List<string> msgQ;
+    public Queue<string> msgQ;
     public int msgDrops;
     public List<WebViewHandlerEntry> handlers;
     // InjectScript/InjectStyle 注册的文档级脚本 id（ClearInjected 撤用）。
@@ -356,7 +357,7 @@ public partial class WebView2 {
         w.lastRequest = "";
         w.evalResult = "";
         w.cookieResult = "";
-        w.msgQ = new List<string>();
+        w.msgQ = new Queue<string>();
         w.msgDrops = 0;
         w.handlers = new List<WebViewHandlerEntry>();
         w.scriptIds = new List<string>();

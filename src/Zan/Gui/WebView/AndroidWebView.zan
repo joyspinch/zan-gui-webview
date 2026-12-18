@@ -22,7 +22,7 @@ internal class AndroidWebViewInstance {
     public bool Loading;
     public bool Back;
     public bool Forward;
-    public List<string> Messages = new List<string>();
+    public Queue<string> Messages = new Queue<string>();
     public int Dropped;
     public Dict<int, AndroidWebResult> Pending = new Dict<int, AndroidWebResult>();
 }
@@ -148,8 +148,8 @@ internal static class AndroidWebView {
             } else if (kind == 7) {
                 v.Request = a;
             } else if (kind == 9) {
-                if (v.Messages.Count >= 256) { v.Messages.RemoveAt(0); v.Dropped++; }
-                v.Messages.Add(a + "\t" + b);
+                if (v.Messages.Count() >= 256) { v.Messages.Dequeue(); v.Dropped++; }
+                v.Messages.Enqueue(a + "\t" + b);
             } else if (kind == 10 && v.Pending.ContainsKey(first)) {
                 AndroidWebResult job = v.Pending[first];
                 job.Text = a;
@@ -261,15 +261,14 @@ internal static class AndroidWebView {
     public static string TakeMessage(int h) {
         lock (sync) {
             AndroidWebViewInstance v = Get(h);
-            if (v == null || v.Messages.Count == 0) { return ""; }
-            string msg = v.Messages[0];
-            v.Messages.RemoveAt(0);
+            if (v == null || v.Messages.Count() == 0) { return ""; }
+            string msg = v.Messages.Dequeue();
             return msg;
         }
     }
 
     public static int PendingMessages(int h) {
-        lock (sync) { AndroidWebViewInstance v = Get(h); return v != null ? v.Messages.Count : 0; }
+        lock (sync) { AndroidWebViewInstance v = Get(h); return v != null ? v.Messages.Count() : 0; }
     }
 
     public static int DroppedMessages(int h) {
