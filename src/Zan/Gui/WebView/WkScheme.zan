@@ -57,11 +57,17 @@ internal class WkScheme {
         WkScheme load = new WkScheme();
         load.task = task; load.handle = v.Handle; load.path = file;
         WkScheme.active[task] = load;
-        Task.Run(delegate () { load.Read(); });
-    }
-    void Read() {
-        try { bytes = File.ReadAllBytes(path); } catch (Exception ex) { bytes = null; }
-        Dispatcher.Post(() => { this.Deliver(); });
+        TaskScheduler.RunSafe(() => {
+            byte[] data = null;
+            try { data = File.ReadAllBytes(file); } catch (Exception) { data = null; }
+            Dispatcher.Post(() => {
+                WkScheme cur = null;
+                if (WkScheme.active.TryGetValue(task, out cur) && cur != null) {
+                    cur.bytes = data;
+                    cur.Deliver();
+                }
+            });
+        });
     }
     bool Active() { return WkScheme.active.ContainsKey(task) && WkScheme.active[task] == this; }
     void Deliver() {
