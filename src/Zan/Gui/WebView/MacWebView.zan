@@ -117,7 +117,7 @@ internal static class MacWebView {
         if (nsStr == (nint)0 || MacWebView.fnObjcMsgSend == (nint)0) { return ""; }
         nint cstr = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, nsStr, MacWebView.MacSel("UTF8String"));
         if (cstr == (nint)0) { return ""; }
-        string s = Marshal.PtrToStringUtf8(cstr);
+        string? s = Marshal.PtrToStringUtf8(cstr);
         return s != null ? s : "";
     }
 
