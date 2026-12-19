@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Zan.Gui;
 
 namespace Zan.Gui.WebView;
@@ -373,22 +374,27 @@ public partial class WebView2 {
     // JS 字符串字面量（带双引号）：转义反斜杠、引号与控制字符，防注入
     // 进的文本破坏脚本结构。
     public static string JsQuote(string s) {
-        char bs = (char)92;
-        char q = (char)34;
-        char nl = (char)10;
-        char cr = (char)13;
-        char tab = (char)9;
-        string outp = "" + q;
+        if (s == null || s.Length == 0) { return "\"\""; }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("\"");
         for (int i = 0; i < s.Length; i = i + 1) {
-            char ch = s[i];
-            if (ch == bs) { outp = outp + "" + bs + bs; }
-            else if (ch == q) { outp = outp + "" + bs + q; }
-            else if (ch == nl) { outp = outp + "" + bs + "n"; }
-            else if (ch == cr) { outp = outp + "" + bs + "r"; }
-            else if (ch == tab) { outp = outp + "" + bs + "t"; }
-            else { outp = outp + s.Substring(i, 1); }
+            int code = s[i] & 255;
+            if (code == 92) { sb.Append("\\\\"); }
+            else if (code == 34) { sb.Append("\\\""); }
+            else if (code == 10) { sb.Append("\\n"); }
+            else if (code == 13) { sb.Append("\\r"); }
+            else if (code == 9) { sb.Append("\\t"); }
+            else if (code < 32) {
+                string hex = "0123456789abcdef";
+                sb.Append("\\u00");
+                sb.Append(hex.Substring((code >> 4) & 15, 1));
+                sb.Append(hex.Substring(code & 15, 1));
+            } else {
+                sb.Append(s.Substring(i, 1));
+            }
         }
-        return outp + q;
+        sb.Append("\"");
+        return sb.ToString();
     }
 
     // <name> 通道的 shim：把 WebView2 的 window.chrome.webview 桥包装成
@@ -663,26 +669,24 @@ public partial class WebView2 {
 
     // URL 的主机部分：去掉协议、路径、查询和端口。
     public static string HostOf(string url) {
+        if (url == null || url.Length == 0) { return ""; }
         int n = url.Length;
         int start = 0;
         int i = 0;
         while (i + 2 < n) {
             if (url[i] == ':' && url[i + 1] == '/' && url[i + 2] == '/') {
                 start = i + 3;
-                i = n;
-            } else {
-                i = i + 1;
+                break;
             }
+            i = i + 1;
         }
-        string host = "";
         i = start;
         while (i < n) {
             char ch = url[i];
-            if (ch == '/' || ch == '?' || ch == '#' || ch == ':') { return host; }
-            host = host + url.Substring(i, 1);
+            if (ch == '/' || ch == '?' || ch == '#' || ch == ':') { break; }
             i = i + 1;
         }
-        return host;
+        return i > start ? url.Substring(start, i - start) : "";
     }
 
     // 释放 COM 引用、关闭控制器并销毁宿主子窗口与回调对象。
