@@ -365,7 +365,7 @@ internal static class LinuxWebView {
         LinuxWebView.PumpEvents();
         nint cstr = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvGetUri, inst.WebView);
         if (cstr == (nint)0) { return ""; }
-        string s = Marshal.PtrToStringUtf8(cstr);
+        string? s = Marshal.PtrToStringUtf8(cstr);
         return s != null ? s : "";
     }
 
@@ -375,7 +375,7 @@ internal static class LinuxWebView {
         LinuxWebView.PumpEvents();
         nint cstr = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvGetTitle, inst.WebView);
         if (cstr == (nint)0) { return ""; }
-        string s = Marshal.PtrToStringUtf8(cstr);
+        string? s = Marshal.PtrToStringUtf8(cstr);
         return s != null ? s : "";
     }
 
@@ -528,7 +528,7 @@ internal static class LinuxWebView {
             if (jscVal != (nint)0) {
                 nint cstr = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnJscValToStr, jscVal);
                 if (cstr != (nint)0) {
-                    string s = Marshal.PtrToStringUtf8(cstr);
+                    string? s = Marshal.PtrToStringUtf8(cstr);
                     if (s != null) { body = s; }
                     if (LinuxWebView.fnGFree != (nint)0) {
                         NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnGFree, cstr);
