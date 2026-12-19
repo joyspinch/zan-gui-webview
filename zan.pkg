@@ -5,7 +5,7 @@ description = "System WebView browser component (Windows WebView2, macOS WKWebVi
 author = "Zan Team"
 license = "MIT"
 catalog = "Zan.Gui.WebView"
-capabilities = ["Clipboard", "File", "Native", "Process", "Registry"]
+capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
 Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
