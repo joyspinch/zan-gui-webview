@@ -30,22 +30,30 @@ public class WebViewNativeEntry : BrowserNativeEntry {
         return false;
     }
 
+    public string lastClipSpec = "";
+    public bool lastInputEnabled = true;
+
     #if WINDOWS
     public override bool SetInputEnabled(bool enabled) {
         App app = hostApp;
         if (nativeHandle == 0 || app == null || app.window == null) { return false; }
         WebView2 view = WebView2.Get(nativeHandle);
         nint child = view != null ? view.host : (nint)0;
-        return Zan.Gui.Backend.Win32Shell.SetEmbeddedInput(app.window.GetHandle(), child, enabled);
+        bool ok = Zan.Gui.Backend.Win32Shell.SetEmbeddedInput(app.window.GetHandle(), child, enabled);
+        if (ok) { lastInputEnabled = enabled; }
+        return ok;
     }
     #elif MACOS
     public override bool SetInputEnabled(bool enabled) {
         if (nativeHandle == 0) { return false; }
-        return MacWebView.SetInputEnabled(nativeHandle, enabled);
+        bool ok = MacWebView.SetInputEnabled(nativeHandle, enabled);
+        if (ok) { lastInputEnabled = enabled; }
+        return ok;
     }
     #endif
 
     public override void ApplyClip(string spec) {
+        lastClipSpec = spec != null ? spec : "";
         if (nativeHandle > 0) { WebViewBackend.ApplyClip(nativeHandle, spec); }
     }
 
