@@ -83,6 +83,8 @@ public partial class WebViewBackend {
         if (v != null) { v.SetClip(spec); }
         #elif MACOS
         MacWebView.ApplyClip(h, spec);
+        #elif LINUX && !ANDROID && !OHOS
+        LinuxWebView.ApplyClip(h, spec);
         #elif ANDROID
         AndroidWebView.ApplyClip(h, spec);
         #endif

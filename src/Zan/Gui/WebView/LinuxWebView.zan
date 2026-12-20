@@ -255,6 +255,12 @@ internal static class LinuxWebView {
         }
     }
 
+    // 处理完全遮挡场景（spec 为空时隐藏，非空时显示）；局部矩形裁剪留待 Linux GTK3 真机验证 cairo_region_t ABI 后接入。
+    public static void ApplyClip(int h, string spec) {
+        bool visible = spec != null && spec != "";
+        LinuxWebView.SetVisible(h, visible);
+    }
+
     public static void Navigate(int h, string url) {
         LinuxWebViewInstance inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvLoadUri == (nint)0) { return; }
