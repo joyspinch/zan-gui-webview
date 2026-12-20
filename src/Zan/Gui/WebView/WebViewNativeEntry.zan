@@ -38,6 +38,11 @@ public class WebViewNativeEntry : BrowserNativeEntry {
         nint child = view != null ? view.host : (nint)0;
         return Zan.Gui.Backend.Win32Shell.SetEmbeddedInput(app.window.GetHandle(), child, enabled);
     }
+    #elif MACOS
+    public override bool SetInputEnabled(bool enabled) {
+        if (nativeHandle == 0) { return false; }
+        return MacWebView.SetInputEnabled(nativeHandle, enabled);
+    }
     #endif
 
     public override void ApplyClip(string spec) {

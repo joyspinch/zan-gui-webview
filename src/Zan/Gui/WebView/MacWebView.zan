@@ -27,6 +27,7 @@ internal class MacWebViewInstance {
     public List<WebCookie> Snapshot = new List<WebCookie>();
     public int SnapshotVersion;
     public bool MenuEnabled = true;
+    public bool InputEnabled = true;
     public nint MenuScript;
     public string LocalFolder = "";
     public int X;
@@ -72,6 +73,9 @@ internal static class MacWebView {
     internal static nint fnObjcAllocateClassPair = (nint)0;
     internal static nint fnClassAddMethod = (nint)0;
     internal static nint fnObjcRegisterClassPair = (nint)0;
+    internal static nint fnClassGetMethodImplementation = (nint)0;
+    private static nint zanWkCls = (nint)0;
+    private static nint origHitTestImp = (nint)0;
 
     internal static int nextHandle = 1;
     private static Dict<int, MacWebViewInstance> instances;
@@ -140,7 +144,40 @@ internal static class MacWebView {
         MacWebView.fnObjcAllocateClassPair = Interop.Symbol(MacWebView.objcLib, "objc_allocateClassPair");
         MacWebView.fnClassAddMethod = Interop.Symbol(MacWebView.objcLib, "class_addMethod");
         MacWebView.fnObjcRegisterClassPair = Interop.Symbol(MacWebView.objcLib, "objc_registerClassPair");
+        MacWebView.fnClassGetMethodImplementation = Interop.Symbol(MacWebView.objcLib, "class_getMethodImplementation");
         return MacWebView.fnObjcMsgSend != (nint)0;
+    }
+
+    [UnmanagedCallersOnly]
+    internal static nint OnHitTest(nint self, nint cmd, double x, double y) {
+        MacWebViewInstance inst = Wk.View(self);
+        if (inst != null && !inst.InputEnabled) { return (nint)0; }
+        if (MacWebView.origHitTestImp == (nint)0) { return (nint)0; }
+        return NativeMemory.InvokeWithCC<nint>("c", MacWebView.origHitTestImp, self, cmd, x, y);
+    }
+
+    private static nint EnsureWebViewClass(nint wkCls) {
+        if (MacWebView.zanWkCls != (nint)0) { return MacWebView.zanWkCls; }
+        if (wkCls == (nint)0 || MacWebView.fnClassGetMethodImplementation == (nint)0) { return wkCls; }
+        nint sel = MacWebView.MacSel("hitTest:");
+        MacWebView.origHitTestImp = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnClassGetMethodImplementation, wkCls, sel);
+        if (MacWebView.origHitTestImp == (nint)0) { return wkCls; }
+        nint existing = MacWebView.MacClass("ZanWKWebView");
+        if (existing != (nint)0) { MacWebView.zanWkCls = existing; return existing; }
+        nint namePtr = Marshal.StringToHGlobalUtf8("ZanWKWebView");
+        nint typesPtr = Marshal.StringToHGlobalUtf8("@:@{CGPoint=dd}");
+        try {
+            nint sub = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcAllocateClassPair, wkCls, namePtr, 0L);
+            if (sub == (nint)0) { return wkCls; }
+            NativeMemory.InvokeWithCC<int>("c", MacWebView.fnClassAddMethod, sub, sel,
+                NativeMemory.FunctionPointer(MacWebView.OnHitTest), typesPtr);
+            NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcRegisterClassPair, sub);
+            MacWebView.zanWkCls = sub;
+            return sub;
+        } finally {
+            Marshal.FreeHGlobal(namePtr);
+            Marshal.FreeHGlobal(typesPtr);
+        }
     }
 
     [UnmanagedCallersOnly]
@@ -202,7 +239,8 @@ internal static class MacWebView {
         nint store = WkData.Configure(cfg, profileId, owner);
         if (store == 0) { Wk.Send(cfg, "release"); return 0; }
         nint ucc = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, cfg, MacWebView.MacSel("userContentController"));
-        nint allocWk = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, wkCls, MacWebView.MacSel("alloc"));
+        nint targetCls = MacWebView.EnsureWebViewClass(wkCls);
+        nint allocWk = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, targetCls, MacWebView.MacSel("alloc"));
         nint wv = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, allocWk,
             MacWebView.MacSel("initWithFrame:configuration:"), WkRect.Make(0.0, 0.0, 400.0, 300.0), cfg);
         NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, cfg, MacWebView.MacSel("release"));
@@ -280,6 +318,22 @@ internal static class MacWebView {
         MacWebViewInstance inst = MacWebView.Get(h);
         if (inst == null || inst.WebView == (nint)0) { return; }
         NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, MacWebView.MacSel("setHidden:"), visible ? 0 : 1);
+    }
+
+    public static bool SetInputEnabled(int h, bool enabled) {
+        MacWebViewInstance inst = MacWebView.Get(h);
+        if (inst == null || inst.WebView == (nint)0) { return false; }
+        if (MacWebView.zanWkCls == (nint)0) { return false; }
+        if (inst.InputEnabled == enabled) { return true; }
+        inst.InputEnabled = enabled;
+        if (!enabled && inst.ParentWindow != (nint)0) {
+            nint responder = Wk.Send(inst.ParentWindow, "firstResponder");
+            if (responder != (nint)0 && Wk.Has(responder, "isDescendantOf:")
+                    && ((int)Wk.One(responder, "isDescendantOf:", inst.WebView) & 255) != 0) {
+                Wk.One(inst.ParentWindow, "makeFirstResponder:", inst.ContentView);
+            }
+        }
+        return true;
     }
 
     public static void ApplyClip(int h, string spec) { Wk.Clip(MacWebView.Get(h), spec); }
