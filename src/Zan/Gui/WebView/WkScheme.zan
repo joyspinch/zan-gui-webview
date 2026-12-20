@@ -11,6 +11,7 @@ namespace Zan.Gui.WebView;
 // Opt-in custom scheme for a single local asset directory. WKWebView owns
 // http/https. Do not silently rewrite an https origin into a different one.
 internal class WkScheme {
+    const long MaxAssetBytes = 134217728L;
     static Dict<nint, WkScheme> active = new Dict<nint, WkScheme>();
     nint task;
     int handle;
@@ -59,7 +60,12 @@ internal class WkScheme {
         WkScheme.active[task] = load;
         TaskScheduler.RunSafe(() => {
             byte[] data = null;
-            try { data = File.ReadAllBytes(file); } catch (Exception) { data = null; }
+            try {
+                long sz = File.GetSize64(file);
+                if (sz >= 0L && sz <= WkScheme.MaxAssetBytes) {
+                    data = File.ReadAllBytes(file);
+                }
+            } catch (Exception) { data = null; }
             Dispatcher.Post(() => {
                 WkScheme cur = null;
                 if (WkScheme.active.TryGetValue(task, out cur) && cur != null) {
