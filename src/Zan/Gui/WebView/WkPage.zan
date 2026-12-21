@@ -109,7 +109,7 @@ internal static class WkPage {
         nint req = Wk.One(Wk.Class("NSMutableURLRequest"), "requestWithURL:", u);
         if (req == 0) { return false; }
         if (headers != null) {
-            foreach (string key in headers.Keys) {
+            foreach (string key in headers) {
                 if (key == null || key.Length == 0) { return false; }
                 string val = headers[key];
                 string safeVal = val != null ? val : "";

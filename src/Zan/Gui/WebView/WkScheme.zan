@@ -91,7 +91,7 @@ internal class WkScheme {
     }
     public static void Cancel(int handle) {
         List<nint> tasks = new List<nint>();
-        foreach (nint id in WkScheme.active.Keys) {
+        foreach (nint id in WkScheme.active) {
             if (WkScheme.active[id].handle == handle) { tasks.Add(id); }
         }
         foreach (nint id in tasks) { WkScheme.active.Remove(id); }

@@ -176,7 +176,7 @@ internal static class AndroidWebView {
             AndroidWebViewInstance v = Get(h);
             if (v == null) { return; }
             instances.Remove(h);
-            foreach (int token in v.Pending.Keys) { v.Pending[token].Ready.Signal(); }
+            foreach (int token in v.Pending) { v.Pending[token].Ready.Signal(); }
         }
     }
 
