@@ -193,6 +193,11 @@ internal static class WkDelegate {
             if (k == "message" && w.MessageReceived != null) {
                 int tab = e.Text.IndexOf("\t");
                 if (tab >= 0) { w.MessageReceived(e.Text.Substring(0, tab), e.Text.Substring(tab + 1)); }
+            } else if (k == "res") {
+                if (v.OnResourceResponse != null) {
+                    int nl = e.Text.IndexOf("\n");
+                    if (nl >= 0) { v.OnResourceResponse(e.Text.Substring(0, nl), e.Status, e.Text.Substring(nl + 1)); }
+                }
             } else if (k == "URL" && w.CurrentUrl() != e.Text) {
                 w.url.Set(e.Text);
                 if (w.handle == v.Handle) { w.UrlChanged.Raise(); }

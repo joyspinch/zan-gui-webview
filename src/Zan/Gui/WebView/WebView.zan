@@ -243,6 +243,9 @@ public class WebView : IBrowserView {
             pendingCookies = new List<PendingCookieItem>();
         }
         if (contextMenuExplicit) { WebViewBackend.SetContextMenuEnabled(handle, contextMenuEnabled); }
+        if (this.ResourceResponse != null) {
+            WebViewBackend.SetResourceResponseHandler(handle, this.ResourceResponse);
+        }
         if (pendingUrl != "") {
             WebViewBackend.Navigate(handle, pendingUrl);
             pendingUrl = "";
@@ -257,9 +260,6 @@ public class WebView : IBrowserView {
         if (pendingDevTools) {
             pendingDevTools = false;
             WebViewBackend.OpenDevTools(handle);
-        }
-        if (this.ResourceResponse != null) {
-            WebViewBackend.SetResourceResponseHandler(handle, this.ResourceResponse);
         }
             } finally { creationEntry.CaptureHandle(); }
     }

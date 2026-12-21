@@ -43,6 +43,8 @@ internal class MacWebViewInstance {
     public Queue<string> MsgQueue;
     public int DroppedCount;
     public List<string> HandlerNames;
+    public Action<string, int, string> OnResourceResponse;
+    public bool ResourceHookInstalled;
 
     public MacWebViewInstance(int handle, nint parentWindow, nint contentView, nint webView, nint userContent) {
         this.Handle = handle;
@@ -193,6 +195,20 @@ internal static class MacWebView {
             body = Wk.Is(bodyObj, "NSString") ? MacWebView.ReadNsString(desc) : Wk.Json(bodyObj);
             if (body == "") { body = MacWebView.ReadNsString(desc); }
         }
+        if (name == "__zan_res") {
+            if (inst.OnResourceResponse == null) { return; }
+            int nl1 = body.IndexOf("\n");
+            if (nl1 <= 0) { return; }
+            int nl2 = body.IndexOf("\n", nl1 + 1);
+            if (nl2 <= nl1) { return; }
+            int status = 0;
+            try { status = Convert.ToInt32(body.Substring(0, nl1)); } catch (Exception _e) { status = 0; }
+            string url = body.Substring(nl1 + 1, nl2 - nl1 - 1);
+            string text = body.Substring(nl2 + 1);
+            if (inst.Events.Count >= 512) { inst.DroppedCount = inst.DroppedCount + 1; return; }
+            inst.Events.Add(new WkEvent("res", url + "\n" + text, status));
+            return;
+        }
         WebView owner = inst.Owner;
         if (owner != null && owner.MessageReceived != null) {
             if (inst.Events.Count >= 256) { inst.DroppedCount = inst.DroppedCount + 1; return; }
@@ -272,6 +288,7 @@ internal static class MacWebView {
     public static void Destroy(int h) {
         MacWebViewInstance inst = MacWebView.Get(h);
         if (inst == null) { return; }
+        inst.OnResourceResponse = null;
         MacWebView.views.Remove(inst.WebView);
         MacWebView.instances.Remove(h);
         WkDelegate.Detach(inst);
@@ -584,6 +601,61 @@ internal static class MacWebView {
             if (MacWebView.AddScript(h, on, false)) { inst.MenuScript = Wk.Send(Wk.Send(inst.UserContent, "userScripts"), "lastObject"); }
             MacWebView.EvalAsync(h, on);
         }
+    }
+
+    private static string ResourceHookJs() {
+        return "(function(){"
+            + "if(window.__zan_res_hooked)return;window.__zan_res_hooked=1;"
+            + "function emit(u,st,b){try{"
+            + "if(!u||typeof b!=='string'||!b.length||b.length>262144)return;"
+            + "var h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.__zan_res;"
+            + "if(h)h.postMessage(String(st|0)+'\\n'+String(u)+'\\n'+b);"
+            + "}catch(_){}}"
+            + "if(window.fetch){var of=window.fetch;window.fetch=function(input,init){"
+            + "var reqUrl='';try{reqUrl=typeof input==='string'?input:(input&&input.url)||'';}catch(_){}"
+            + "var p=of.apply(this,arguments);"
+            + "try{p.then(function(r){try{"
+            + "var ct=(r.headers&&r.headers.get('content-type'))||'';"
+            + "if(!ct||/json|javascript|text|xml/i.test(ct)){"
+            + "var u=r.url||reqUrl;var st=r.status||0;"
+            + "r.clone().text().then(function(t){emit(u,st,t);}).catch(function(){});"
+            + "}}catch(_){}}).catch(function(){});}catch(_){}"
+            + "return p;};}"
+            + "if(window.XMLHttpRequest){var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;"
+            + "XMLHttpRequest.prototype.open=function(m,u){try{this.__zan_u=String(u||'');}catch(_){}return xo.apply(this,arguments);};"
+            + "XMLHttpRequest.prototype.send=function(){try{this.addEventListener('load',function(){try{"
+            + "if(!this.responseType||this.responseType==='text'){emit(this.responseURL||this.__zan_u||'',this.status||0,this.responseText||'');}"
+            + "}catch(_){}});}catch(_){}return xs.apply(this,arguments);};}"
+            + "function hookJsonp(el){try{"
+            + "if(!el||el.tagName!=='SCRIPT'||!el.src)return;"
+            + "var src=String(el.src);var m=src.match(/[?&]callback=([^&#]+)/);if(!m)return;"
+            + "var cb=decodeURIComponent(m[1]);var orig=window[cb];"
+            + "if(typeof orig==='function'&&!orig.__zan_w){var w=function(){"
+            + "try{var a=arguments[0];var txt=typeof a==='string'?a:JSON.stringify(a);emit(src,200,txt);}catch(_){}"
+            + "return orig.apply(this,arguments);};w.__zan_w=1;window[cb]=w;}"
+            + "}catch(_){}}"
+            + "var ac=Node.prototype.appendChild;Node.prototype.appendChild=function(n){hookJsonp(n);return ac.apply(this,arguments);};"
+            + "var ib=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n,r){hookJsonp(n);return ib.apply(this,arguments);};"
+            + "try{var sd=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,'src');"
+            + "if(sd&&sd.set){Object.defineProperty(HTMLScriptElement.prototype,'src',{get:sd.get,set:function(v){sd.set.call(this,v);hookJsonp(this);},configurable:true,enumerable:true});}}catch(_){}"
+            + "})();";
+    }
+
+    public static void SetResourceResponseHandler(int h, Action<string, int, string> handler) {
+        MacWebViewInstance inst = MacWebView.Get(h);
+        if (inst == null) { return; }
+        inst.OnResourceResponse = handler;
+        if (handler == null || inst.ResourceHookInstalled || inst.UserContent == (nint)0) { return; }
+        if (!MacWebView.AddHandler(h, "__zan_res")) { return; }
+        nint usCls = MacWebView.MacClass("WKUserScript");
+        if (usCls == (nint)0) { return; }
+        nint alloc = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, usCls, MacWebView.MacSel("alloc"));
+        nint script = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, alloc,
+            MacWebView.MacSel("initWithSource:injectionTime:forMainFrameOnly:"), MacWebView.MacNsString(MacWebView.ResourceHookJs()), 0L, 0);
+        if (script == (nint)0) { return; }
+        NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.UserContent, MacWebView.MacSel("addUserScript:"), script);
+        NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, script, MacWebView.MacSel("release"));
+        inst.ResourceHookInstalled = true;
     }
 }
 #endif

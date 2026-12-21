@@ -256,6 +256,8 @@ public partial class WebViewBackend {
         if (w != null) {
             w.onResourceResponse = handler;
         }
+        #elif MACOS
+        MacWebView.SetResourceResponseHandler(h, handler);
         #endif
     }
 }
