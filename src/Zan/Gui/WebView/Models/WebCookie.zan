@@ -41,6 +41,6 @@ public class WebCookie {
         } else if (h != d) { return false; }
         string p = path == "" ? "/" : path;
         if (requestPath == null || !requestPath.StartsWith(p)) { return false; }
-        return requestPath == p || p.EndsWith("/") || requestPath.Substring(p.Length, 1) == "/";
+        return requestPath == p || p.EndsWith("/") || (requestPath[p.Length] & 255) == 47;
     }
 }

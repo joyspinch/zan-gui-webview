@@ -387,10 +387,10 @@ public partial class WebView2 {
             else if (code < 32) {
                 string hex = "0123456789abcdef";
                 sb.Append("\\u00");
-                sb.Append(hex.Substring((code >> 4) & 15, 1));
-                sb.Append(hex.Substring(code & 15, 1));
+                sb.Append(hex, (code >> 4) & 15, 1);
+                sb.Append(hex, code & 15, 1);
             } else {
-                sb.Append(s.Substring(i, 1));
+                sb.Append(s, i, 1);
             }
         }
         sb.Append("\"");

@@ -577,12 +577,13 @@ public partial class WebView2 {
         if (userEnv != "") { return userEnv; }
         string id = profileId != null ? profileId : "";
         if (id == "") { id = "default"; }
-        string safe = "";
+        StringBuilder safeSb = new StringBuilder(id.Length);
         for (int i = 0; i < id.Length; i = i + 1) {
             char ch = id[i];
-            if (WebView2.IsSafeChar(ch)) { safe = safe + id.Substring(i, 1); }
-            else { safe = safe + "_"; }
+            if (WebView2.IsSafeChar(ch)) { safeSb.Append(id, i, 1); }
+            else { safeSb.Append("_"); }
         }
+        string safe = safeSb.ToString();
         string root = Interop.EnvVar("LOCALAPPDATA");
         if (root == "") { root = Interop.EnvVar("TEMP"); }
         if (root == "") { root = "."; }
