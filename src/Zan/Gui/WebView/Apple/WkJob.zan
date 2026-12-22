@@ -11,6 +11,7 @@ namespace Zan.Gui.WebView;
 // immutable result is handed to the waiting coroutine. WebKit copies a stack
 // block containing a numeric ticket, never an address of a managed object.
 internal class WkJob {
+    static string pendingLock = "Zan.Gui.WebView.WkJob.pendingLock";
     static Dict<int, WkJob> pending = new Dict<int, WkJob>();
     static int next = 0;
     static nint descriptor;
@@ -62,19 +63,30 @@ internal class WkJob {
         if (gate != null) { gate.Signal(); }
     }
     static WkJob Take(int ticket) {
-        if (!WkJob.pending.ContainsKey(ticket)) { return null; }
-        WkJob job = WkJob.pending[ticket];
-        WkJob.pending.Remove(ticket);
+        WkJob job = null;
+        lock (WkJob.pendingLock) {
+            if (!WkJob.pending.TryGetValue(ticket, out job) || job == null) { return null; }
+            WkJob.pending.Remove(ticket);
+        }
         MacWebViewInstance v = MacWebView.Get(job.Handle);
-        if (v != null) { v.Jobs.Remove(ticket); }
+        if (v != null) {
+            lock (WkJob.pendingLock) { v.Jobs.Remove(ticket); }
+        }
         return job;
     }
     public static void CancelAll(MacWebViewInstance v) {
-        foreach (int ticket in v.Jobs) {
-            WkJob job = WkJob.Take(ticket);
+        if (v == null) { return; }
+        List<int> tickets = new List<int>();
+        lock (WkJob.pendingLock) {
+            for (int i = 0; i < v.Jobs.Count; i = i + 1) {
+                tickets.Add(v.Jobs[i]);
+            }
+            v.Jobs.Clear();
+        }
+        for (int i = 0; i < tickets.Count; i = i + 1) {
+            WkJob job = WkJob.Take(tickets[i]);
             if (job != null) { job.Finish(false); }
         }
-        v.Jobs.Clear();
     }
     public void Start() {
         lock (this) { if (finished) { return; } }
@@ -84,21 +96,25 @@ internal class WkJob {
             Finish(v.WebView != 0 && Wk.Send(v.WebView, "navigationDelegate") == v.Delegate);
             return;
         }
-        if (WkJob.descriptor == 0) {
-            WkJob.stackClass = Interop.Symbol(Interop.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteStackBlock");
-            WkJob.descriptor = NativeMemory.Alloc(16);
-            if (WkJob.descriptor != 0) {
-                Marshal.WriteInt64(WkJob.descriptor, 0, 0L);
-                Marshal.WriteInt64(WkJob.descriptor, 8, 40L);
+        lock (WkJob.pendingLock) {
+            if (WkJob.descriptor == 0) {
+                WkJob.stackClass = Interop.Symbol(Interop.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteStackBlock");
+                WkJob.descriptor = NativeMemory.Alloc(16);
+                if (WkJob.descriptor != 0) {
+                    Marshal.WriteInt64(WkJob.descriptor, 0, 0L);
+                    Marshal.WriteInt64(WkJob.descriptor, 8, 40L);
+                }
             }
         }
         if (WkJob.descriptor == 0 || WkJob.stackClass == 0) { Finish(false); return; }
         nint block = NativeMemory.Alloc(40);
         if (block == 0) { Finish(false); return; }
-        WkJob.next = WkJob.next + 1;
-        Ticket = WkJob.next;
-        WkJob.pending[Ticket] = this;
-        v.Jobs.Add(Ticket);
+        lock (WkJob.pendingLock) {
+            WkJob.next = WkJob.next + 1;
+            Ticket = WkJob.next;
+            WkJob.pending[Ticket] = this;
+            v.Jobs.Add(Ticket);
+        }
         Marshal.WriteIntPtr(block, 0, WkJob.stackClass);
         Marshal.WriteInt64(block, 8, 0L);
         Marshal.WriteIntPtr(block, 16, NativeMemory.FunctionPointer(WkJob.Pair));

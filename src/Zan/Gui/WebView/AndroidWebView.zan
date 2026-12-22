@@ -163,8 +163,11 @@ internal static class AndroidWebView {
     public static int Create(nint hwnd, string profileId) {
         // Android CookieManager cannot isolate multiple profiles in one process.
         if ((profileId != null && profileId.Length > 0) || !HasBridge()) { return 0; }
-        int h = nextHandle++;
-        lock (sync) { instances[h] = new AndroidWebViewInstance(); }
+        int h = 0;
+        lock (sync) {
+            h = nextHandle++;
+            instances[h] = new AndroidWebViewInstance();
+        }
         if (Call(h, "create")) { return h; }
         lock (sync) { instances.Remove(h); }
         return 0;

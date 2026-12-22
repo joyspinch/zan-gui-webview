@@ -79,6 +79,7 @@ internal static class MacWebView {
     private static nint zanWkCls = (nint)0;
     private static nint origHitTestImp = (nint)0;
 
+    internal static string tableLock = "Zan.Gui.WebView.MacWebView.tableLock";
     internal static int nextHandle = 1;
     private static Dict<int, MacWebViewInstance> instances;
     internal static Dict<nint, int> views;
@@ -128,10 +129,12 @@ internal static class MacWebView {
     }
 
     internal static bool EnsureLoaded() {
-        if (MacWebView.loaded) { return MacWebView.fnObjcMsgSend != (nint)0 && MacWebView.webKitLib != (nint)0; }
-        MacWebView.loaded = true;
-        MacWebView.instances = new Dict<int, MacWebViewInstance>();
-        MacWebView.views = new Dict<nint, int>();
+        lock (MacWebView.tableLock) {
+            if (MacWebView.loaded) { return MacWebView.fnObjcMsgSend != (nint)0 && MacWebView.webKitLib != (nint)0; }
+            MacWebView.loaded = true;
+            MacWebView.instances = new Dict<int, MacWebViewInstance>();
+            MacWebView.views = new Dict<nint, int>();
+        }
         MacWebView.scratchRect = NativeMemory.Alloc(32);
 
         MacWebView.objcLib = Interop.Load("/usr/lib/libobjc.A.dylib");
@@ -223,9 +226,12 @@ internal static class MacWebView {
     }
 
     internal static MacWebViewInstance Get(int h) {
-        if (h <= 0 || MacWebView.instances == null) { return null; }
-        if (!MacWebView.instances.ContainsKey(h)) { return null; }
-        return MacWebView.instances[h];
+        if (h <= 0) { return null; }
+        lock (MacWebView.tableLock) {
+            if (MacWebView.instances == null) { return null; }
+            MacWebViewInstance inst = null;
+            return MacWebView.instances.TryGetValue(h, out inst) ? inst : null;
+        }
     }
 
     internal static double ContentHeight(nint contentView) {
@@ -271,15 +277,20 @@ internal static class MacWebView {
             NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, wvLayer, MacWebView.MacSel("setZPosition:"), 20.0);
         }
 
-        int h = MacWebView.nextHandle;
-        MacWebView.nextHandle = MacWebView.nextHandle + 1;
+        int h = 0;
+        lock (MacWebView.tableLock) {
+            h = MacWebView.nextHandle;
+            MacWebView.nextHandle = MacWebView.nextHandle + 1;
+        }
         MacWebViewInstance inst = new MacWebViewInstance(h, hwnd, contentView, wv, ucc);
         inst.Owner = owner;
         if (owner != null) { inst.LocalFolder = owner.Options.LocalFolder; }
         inst.Store = store;
         inst.CookieStore = Wk.Has(store, "httpCookieStore") ? Wk.Send(store, "httpCookieStore") : (nint)0;
-        MacWebView.instances[h] = inst;
-        MacWebView.views[wv] = h;
+        lock (MacWebView.tableLock) {
+            MacWebView.instances[h] = inst;
+            MacWebView.views[wv] = h;
+        }
         WkDelegate.Attach(inst);
         WkData.Observe(inst);
         return h;
@@ -289,8 +300,10 @@ internal static class MacWebView {
         MacWebViewInstance inst = MacWebView.Get(h);
         if (inst == null) { return; }
         inst.OnResourceResponse = null;
-        MacWebView.views.Remove(inst.WebView);
-        MacWebView.instances.Remove(h);
+        lock (MacWebView.tableLock) {
+            if (MacWebView.views != null) { MacWebView.views.Remove(inst.WebView); }
+            if (MacWebView.instances != null) { MacWebView.instances.Remove(h); }
+        }
         WkDelegate.Detach(inst);
         WkJob.CancelAll(inst);
         if (inst.UserContent != (nint)0) {
@@ -625,6 +638,7 @@ internal static class MacWebView {
             + "XMLHttpRequest.prototype.open=function(m,u){try{this.__zan_u=String(u||'');}catch(_){}return xo.apply(this,arguments);};"
             + "XMLHttpRequest.prototype.send=function(){try{this.addEventListener('load',function(){try{"
             + "if(!this.responseType||this.responseType==='text'){emit(this.responseURL||this.__zan_u||'',this.status||0,this.responseText||'');}"
+            + "else if(this.responseType==='json'&&this.response!=null){emit(this.responseURL||this.__zan_u||'',this.status||0,JSON.stringify(this.response));}"
             + "}catch(_){}});}catch(_){}return xs.apply(this,arguments);};}"
             + "function hookJsonp(el){try{"
             + "if(!el||el.tagName!=='SCRIPT'||!el.src)return;"

@@ -16,7 +16,7 @@ internal class WkEvent {
 
 internal static class WkDelegate {
     static nint cls;
-    static object delegateLock = new object();
+    static string delegateLock = "Zan.Gui.WebView.WkDelegate.delegateLock";
     static Dict<nint, int> delegates = new Dict<nint, int>();
     static bool registered;
     public static bool Ensure() {

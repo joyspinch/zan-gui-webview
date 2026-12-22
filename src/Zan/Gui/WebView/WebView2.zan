@@ -15,6 +15,7 @@ namespace Zan.Gui.WebView;
 // （它们必须是普通函数地址），每个回调把句柄放在其 COM 对象的
 // 状态字中，事件正是借此找回它的视图。
 public partial class WebView2 {
+    internal static string tableLock = "Zan.Gui.WebView.WebView2.tableLock";
     public static List<WebView2> views;
     public static nint loader;
     public static nint createEnv;
@@ -261,23 +262,36 @@ public partial class WebView2 {
 
     // 全部存活视图的静态表（惰性创建；下标 0 对应句柄 1）。
     public static List<WebView2> All() {
-        if (WebView2.views == null) { WebView2.views = new List<WebView2>(); }
-        return WebView2.views;
+        lock (WebView2.tableLock) {
+            if (WebView2.views == null) { WebView2.views = new List<WebView2>(); }
+            return WebView2.views;
+        }
     }
 
     // 句柄 1..n 寻址静态视图列表；0、越界或已销毁返回 null。
     public static WebView2 Get(int h) {
-        List<WebView2> all = WebView2.All();
-        if (h <= 0 || h > all.Count) { return null; }
-        return all[h - 1];
+        lock (WebView2.tableLock) {
+            if (WebView2.views == null || h <= 0 || h > WebView2.views.Count) { return null; }
+            return WebView2.views[h - 1];
+        }
     }
 
     // 销毁后从静态表摘除视图并唤醒所有等待门，释放托管对象图与响应上下文；
     // 槽位置 null 而非缩表，防止句柄号被立刻复用导致在途 COM 回调串台。
     public static void Remove(int h) {
-        if (WebView2.views == null || h <= 0 || h > WebView2.views.Count) { return; }
-        WebView2 w = WebView2.views[h - 1];
-        WebView2.views[h - 1] = null;
+        WebView2 w = null;
+        lock (WebView2.tableLock) {
+            if (WebView2.views == null || h <= 0 || h > WebView2.views.Count) { return; }
+            w = WebView2.views[h - 1];
+            WebView2.views[h - 1] = null;
+            if (WebView2.respContexts != null) {
+                for (int i = WebView2.respContexts.Count - 1; i >= 0; i = i - 1) {
+                    if (WebView2.respContexts[i].handle == h) {
+                        WebView2.respContexts.RemoveAt(i);
+                    }
+                }
+            }
+        }
         if (w != null) {
             w.disposed = true;
             w.onResourceResponse = null;
@@ -285,25 +299,20 @@ public partial class WebView2 {
             if (w.evalGate != null) { w.evalGate.Signal(); }
             if (w.cookieGate != null) { w.cookieGate.Signal(); }
         }
-        if (WebView2.respContexts != null) {
-            for (int i = WebView2.respContexts.Count - 1; i >= 0; i = i - 1) {
-                if (WebView2.respContexts[i].handle == h) {
-                    WebView2.respContexts.RemoveAt(i);
-                }
-            }
-        }
     }
 
     // 存在 WebView2Loader.dll 和运行时环境时为 true。
     public static bool IsAvailable() {
-        if (WebView2.createEnv != 0) { return true; }
-        if (WebView2.loader == 0) {
-            WebView2.loader = Interop.Load("WebView2Loader.dll");
+        lock (WebView2.tableLock) {
+            if (WebView2.createEnv != 0) { return true; }
+            if (WebView2.loader == 0) {
+                WebView2.loader = Interop.Load("WebView2Loader.dll");
+            }
+            if (WebView2.loader == 0) { return false; }
+            WebView2.createEnv = Interop.Symbol(
+                WebView2.loader, "CreateCoreWebView2EnvironmentWithOptions");
+            return WebView2.createEnv != 0;
         }
-        if (WebView2.loader == 0) { return false; }
-        WebView2.createEnv = Interop.Symbol(
-            WebView2.loader, "CreateCoreWebView2EnvironmentWithOptions");
-        return WebView2.createEnv != 0;
     }
 
     // 系统已安装的 WebView2 运行时版本号；无加载器或无运行时
@@ -374,9 +383,11 @@ public partial class WebView2 {
         w.pendingHtmlBase = "";
         w.pendingCookies = new List<PendingCookieItem>();
 
-        List<WebView2> all = WebView2.All();
-        all.Add(w);
-        w.handle = all.Count;
+        lock (WebView2.tableLock) {
+            if (WebView2.views == null) { WebView2.views = new List<WebView2>(); }
+            WebView2.views.Add(w);
+            w.handle = WebView2.views.Count;
+        }
 
         if (!w.Start(hwnd, profileId)) {
             w.Dispose();

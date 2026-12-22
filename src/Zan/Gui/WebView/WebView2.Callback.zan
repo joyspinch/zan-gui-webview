@@ -170,16 +170,20 @@ public partial class WebView2 {
     }
 
     public static nint AllocContentSink(int ctxId) {
-        if (WebView2.contentVtbl == 0) {
-            nint v = NativeMemory.Alloc(32);
-            new Span<long>(v, 1)[0] = (nint)WebView2.OnContentQueryInterface;
-            new Span<long>(v + 8, 1)[0] = (nint)WebView2.OnContentAddRef;
-            new Span<long>(v + 16, 1)[0] = (nint)WebView2.OnContentRelease;
-            new Span<long>(v + 24, 1)[0] = (nint)WebView2.OnGetContentCompleted;
-            WebView2.contentVtbl = v;
+        nint vtbl = 0;
+        lock (WebView2.tableLock) {
+            if (WebView2.contentVtbl == 0) {
+                nint v = NativeMemory.Alloc(32);
+                new Span<long>(v, 1)[0] = (nint)WebView2.OnContentQueryInterface;
+                new Span<long>(v + 8, 1)[0] = (nint)WebView2.OnContentAddRef;
+                new Span<long>(v + 16, 1)[0] = (nint)WebView2.OnContentRelease;
+                new Span<long>(v + 24, 1)[0] = (nint)WebView2.OnGetContentCompleted;
+                WebView2.contentVtbl = v;
+            }
+            vtbl = WebView2.contentVtbl;
         }
         nint obj = NativeMemory.Alloc(24);
-        new Span<long>(obj, 1)[0] = WebView2.contentVtbl;
+        new Span<long>(obj, 1)[0] = vtbl;
         new Span<long>(obj + 8, 1)[0] = ctxId;
         new Span<int>(obj + 16, 1)[0] = 1;
         return obj;
@@ -198,25 +202,34 @@ public partial class WebView2 {
         if (resp == 0) { return 0; }
         int statusCode = Com.GetInt(resp, 4);
 
-        if (statusCode == 200 && WebView2.IsTargetResponseUrl(url)) {
-            if (WebView2.respContexts == null) {
-                WebView2.respContexts = new List<WvResponseContext>();
+        if ((statusCode == 200 || statusCode == 401 || statusCode == 403 || statusCode == 429 || statusCode == 461 || statusCode == 471)
+            && WebView2.IsTargetResponseUrl(url)) {
+            int ctxId = 0;
+            lock (WebView2.tableLock) {
+                ctxId = WebView2.nextRespId;
+                WebView2.nextRespId = ctxId + 1;
             }
-            int ctxId = WebView2.nextRespId;
-            WebView2.nextRespId = WebView2.nextRespId + 1;
-
             nint contentSink = WebView2.AllocContentSink(ctxId);
             WvResponseContext ctx = new WvResponseContext(ctxId, w.handle, url, statusCode, contentSink);
-            WebView2.respContexts.Add(ctx);
+            lock (WebView2.tableLock) {
+                if (WebView2.respContexts == null) {
+                    WebView2.respContexts = new List<WvResponseContext>();
+                }
+                WebView2.respContexts.Add(ctx);
+            }
 
-            // 槽位 6: GetContent(handler)
+            // 槽位 6: GetContent(handler)（锁外调用，防止同步完成回调触发非重入锁自死锁）
             int ghr = Com.Call1(resp, 6, contentSink);
             WebView2.OnContentRelease(contentSink);
             if (!Com.Ok(ghr)) {
-                for (int i = WebView2.respContexts.Count - 1; i >= 0; i = i - 1) {
-                    if (WebView2.respContexts[i].id == ctxId) {
-                        WebView2.respContexts.RemoveAt(i);
-                        break;
+                lock (WebView2.tableLock) {
+                    if (WebView2.respContexts != null) {
+                        for (int i = WebView2.respContexts.Count - 1; i >= 0; i = i - 1) {
+                            if (WebView2.respContexts[i].id == ctxId) {
+                                WebView2.respContexts.RemoveAt(i);
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -229,12 +242,14 @@ public partial class WebView2 {
     public static int OnGetContentCompleted(nint self, int hr, nint stream) {
         int ctxId = ComVtbl.State(self);
         WvResponseContext ctx = null;
-        if (WebView2.respContexts != null) {
-            for (int i = 0; i < WebView2.respContexts.Count; i = i + 1) {
-                if (WebView2.respContexts[i].id == ctxId) {
-                    ctx = WebView2.respContexts[i];
-                    WebView2.respContexts.RemoveAt(i);
-                    break;
+        lock (WebView2.tableLock) {
+            if (WebView2.respContexts != null) {
+                for (int i = 0; i < WebView2.respContexts.Count; i = i + 1) {
+                    if (WebView2.respContexts[i].id == ctxId) {
+                        ctx = WebView2.respContexts[i];
+                        WebView2.respContexts.RemoveAt(i);
+                        break;
+                    }
                 }
             }
         }
@@ -286,7 +301,10 @@ public partial class WebView2 {
             url.IndexOf("supplier/listAllSub") >= 0 ||
             url.IndexOf("secondSuppliers") >= 0 ||
             url.IndexOf("gw/brand/api/v1/account/me") >= 0 ||
-            url.IndexOf("loginmyseller.taobao.com") >= 0;
+            url.IndexOf("loginmyseller.taobao.com") >= 0 ||
+            url.IndexOf("/aweme/v1/web/search/sug") >= 0 ||
+            url.IndexOf("/api/sns/web/v1/search/recommend") >= 0 ||
+            url.IndexOf("/api/sns/web/v1/search/sug") >= 0;
     }
 
     // AddScriptToExecuteOnDocumentCreated 完成回调（COM）：记下脚本 id

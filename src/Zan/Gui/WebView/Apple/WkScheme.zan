@@ -12,7 +12,7 @@ namespace Zan.Gui.WebView;
 // http/https. Do not silently rewrite an https origin into a different one.
 internal class WkScheme {
     const long MaxAssetBytes = 134217728L;
-    static object activeLock = new object();
+    static string activeLock = "Zan.Gui.WebView.WkScheme.activeLock";
     static Dict<nint, WkScheme> active = new Dict<nint, WkScheme>();
     nint task;
     int handle;

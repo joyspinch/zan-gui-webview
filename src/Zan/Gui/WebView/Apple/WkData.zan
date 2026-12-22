@@ -10,7 +10,7 @@ namespace Zan.Gui.WebView;
 internal static class WkData {
     // Stable opaque UUID for each named persistent store. Older systems share a
     // non-persistent store only between live views of the same name.
-    static object storeLock = new object();
+    static string storeLock = "Zan.Gui.WebView.WkData.storeLock";
     static Dict<string, nint> stores = new Dict<string, nint>();
     static Dict<string, int> counts = new Dict<string, int>();
     static nint Id(string name) {
@@ -138,7 +138,11 @@ internal static class WkData {
             if (!Wk.Has(cls, "fetchAllDataStoreIdentifiers:")) { return false; }
             Wk.One(cls, "fetchAllDataStoreIdentifiers:", b);
         } else if (j.Kind == "removeProfile") {
-            if (j.Arg == "" || WkData.stores.ContainsKey(j.Arg) || !Wk.Has(cls, "removeDataStoreForIdentifier:completionHandler:")) { return false; }
+            bool inUse = false;
+            if (j.Arg != "") {
+                lock (WkData.storeLock) { inUse = WkData.stores.ContainsKey(j.Arg); }
+            }
+            if (j.Arg == "" || inUse || !Wk.Has(cls, "removeDataStoreForIdentifier:completionHandler:")) { return false; }
             nint id = WkData.Id(j.Arg);
             if (id == 0) { return false; }
             Wk.Two(cls, "removeDataStoreForIdentifier:completionHandler:", id, b);

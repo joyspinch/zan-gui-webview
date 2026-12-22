@@ -59,8 +59,15 @@ internal static class Wk {
         return data == 0 ? "" : Marshal.PtrToStringUtf8(Wk.Send(data, "bytes"), (int)Wk.Send(data, "length"));
     }
     public static MacWebViewInstance View(nint wv) {
-        if (MacWebView.views == null || !MacWebView.views.ContainsKey(wv)) { return null; }
-        return MacWebView.Get(MacWebView.views[wv]);
+        if (wv == (nint)0) { return null; }
+        int h = 0;
+        bool ok = false;
+        lock (MacWebView.tableLock) {
+            if (MacWebView.views != null) {
+                ok = MacWebView.views.TryGetValue(wv, out h);
+            }
+        }
+        return ok ? MacWebView.Get(h) : null;
     }
     public static void Clip(MacWebViewInstance v, string spec) {
         if (v == null) { return; }

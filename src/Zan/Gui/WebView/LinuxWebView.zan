@@ -69,6 +69,7 @@ internal static class LinuxWebView {
     private static nint fnJsResultGetVal = (nint)0;
     private static nint fnJscValToStr = (nint)0;
 
+    private static string tableLock = "Zan.Gui.WebView.LinuxWebView.tableLock";
     private static int nextHandle = 1;
     private static Dict<int, LinuxWebViewInstance> instances;
 
@@ -78,9 +79,11 @@ internal static class LinuxWebView {
     }
 
     internal static bool EnsureLoaded() {
-        if (LinuxWebView.probed) { return LinuxWebView.ready; }
-        LinuxWebView.probed = true;
-        LinuxWebView.instances = new Dict<int, LinuxWebViewInstance>();
+        lock (LinuxWebView.tableLock) {
+            if (LinuxWebView.probed) { return LinuxWebView.ready; }
+            LinuxWebView.probed = true;
+            LinuxWebView.instances = new Dict<int, LinuxWebViewInstance>();
+        }
 
         LinuxWebView.wkLib = Interop.Load("libwebkit2gtk-4.1.so.0");
         if (LinuxWebView.wkLib == (nint)0) {
@@ -182,9 +185,12 @@ internal static class LinuxWebView {
     }
 
     internal static LinuxWebViewInstance Get(int h) {
-        if (LinuxWebView.instances == null || h <= 0) { return null; }
-        if (!LinuxWebView.instances.ContainsKey(h)) { return null; }
-        return LinuxWebView.instances[h];
+        if (h <= 0) { return null; }
+        lock (LinuxWebView.tableLock) {
+            if (LinuxWebView.instances == null) { return null; }
+            LinuxWebViewInstance inst = null;
+            return LinuxWebView.instances.TryGetValue(h, out inst) ? inst : null;
+        }
     }
 
     public static int Create(nint hwnd, string profileId) {
@@ -211,20 +217,27 @@ internal static class LinuxWebView {
         }
         LinuxWebView.PumpEvents();
 
-        int h = LinuxWebView.nextHandle;
-        LinuxWebView.nextHandle = LinuxWebView.nextHandle + 1;
+        int h = 0;
+        lock (LinuxWebView.tableLock) {
+            h = LinuxWebView.nextHandle;
+            LinuxWebView.nextHandle = LinuxWebView.nextHandle + 1;
+        }
         LinuxWebViewInstance inst = new LinuxWebViewInstance(h, hwnd, container, wv, ucm);
-        LinuxWebView.instances[h] = inst;
+        lock (LinuxWebView.tableLock) {
+            LinuxWebView.instances[h] = inst;
+        }
         return h;
     }
 
     public static void Destroy(int h) {
         LinuxWebViewInstance inst = LinuxWebView.Get(h);
         if (inst == null) { return; }
+        lock (LinuxWebView.tableLock) {
+            if (LinuxWebView.instances != null) { LinuxWebView.instances.Remove(h); }
+        }
         if (inst.Container != (nint)0 && LinuxWebView.fnGtkWidgetDestroy != (nint)0) {
             NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnGtkWidgetDestroy, inst.Container);
         }
-        LinuxWebView.instances.Remove(h);
         LinuxWebView.PumpEvents();
     }
 
