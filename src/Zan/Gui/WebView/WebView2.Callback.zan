@@ -302,7 +302,7 @@ public partial class WebView2 {
             url.IndexOf("secondSuppliers") >= 0 ||
             url.IndexOf("gw/brand/api/v1/account/me") >= 0 ||
             url.IndexOf("loginmyseller.taobao.com") >= 0 ||
-            url.IndexOf("/aweme/v1/web/search/sug") >= 0 ||
+            url.IndexOf("/search/sug") >= 0 ||
             url.IndexOf("/api/sns/web/v1/search/recommend") >= 0 ||
             url.IndexOf("/api/sns/web/v1/search/sug") >= 0;
     }

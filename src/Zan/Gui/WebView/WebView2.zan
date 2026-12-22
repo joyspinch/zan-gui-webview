@@ -74,6 +74,9 @@ public partial class WebView2 {
     public Gate evalGate;
     public Gate cookieGate;
     public string pendingInitUrl;
+    // 引擎就绪前挂起的文档级注入脚本：core 未就绪时 AddDocScript 会被静默丢弃，
+    // 先排队，待 AttachCore 时在首次导航前补注。
+    public List<string> pendingDocScripts;
     // 引擎就绪前挂起的 Cookie 写入：core 未就绪时 Cookie 罐还没有
     // 实体可写，先排队，就绪时在首次导航之前落罐（登录态随首屏带过去）。
     public List<PendingCookieItem> pendingCookies;
@@ -379,6 +382,7 @@ public partial class WebView2 {
         w.evalGate = new Gate();
         w.cookieGate = new Gate();
         w.pendingInitUrl = "";
+        w.pendingDocScripts = new List<string>();
         w.pendingHtml = "";
         w.pendingHtmlBase = "";
         w.pendingCookies = new List<PendingCookieItem>();
@@ -511,6 +515,14 @@ public partial class WebView2 {
         if (handlers != null && handlers.Count > 0) {
             for (int i = 0; i < handlers.Count; i = i + 1) {
                 this.AddDocScript(WebView2.ShimScript(handlers[i].name));
+            }
+        }
+        // 刷新在就绪前注册的文档级注入脚本（如页面 fetch/XHR 钩子）
+        if (pendingDocScripts != null && pendingDocScripts.Count > 0) {
+            List<string> scripts = pendingDocScripts;
+            pendingDocScripts = new List<string>();
+            for (int i = 0; i < scripts.Count; i = i + 1) {
+                this.AddDocScript(scripts[i]);
             }
         }
 

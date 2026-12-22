@@ -688,6 +688,19 @@ public class WebView : IBrowserView {
             TitleChanged.Raise(); if (nativeRevision != generation || handle != expected || nativeDestroyed || (nativeEntry != null && !nativeEntry.IsCurrent(app))) { return; }
             dirty = true;
         }
+        if (this.MessageReceived != null) {
+            int drained = 0;
+            while (drained < 64) {
+                string msg = WebViewBackend.TakeMessage(handle);
+                if (msg == "") { break; }
+                int tab = msg.IndexOf("\t");
+                if (tab >= 0) {
+                    this.MessageReceived(msg.Substring(0, tab), msg.Substring(tab + 1));
+                    if (nativeRevision != generation || handle != expected || nativeDestroyed || (nativeEntry != null && !nativeEntry.IsCurrent(app))) { return; }
+                }
+                drained = drained + 1;
+            }
+        }
         if (dirty && app != null) { app.RequestRedraw(); }
         #endif
     }

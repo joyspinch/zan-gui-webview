@@ -624,7 +624,7 @@ internal static class MacWebView {
             + "if(h)h.postMessage(String(st|0)+'\\n'+String(u)+'\\n'+b);"
             + "}catch(_){}}"
             + "if(window.fetch){var of=window.fetch;window.fetch=function(input,init){"
-            + "var reqUrl='';try{reqUrl=typeof input==='string'?input:(input&&input.url)||'';}catch(_){}"
+            + "var reqUrl='';try{reqUrl=typeof input==='string'?input:(input&&(input.url||input.href))||'';}catch(_){}"
             + "var p=of.apply(this,arguments);"
             + "try{p.then(function(r){try{"
             + "var ct=(r.headers&&r.headers.get('content-type'))||'';"
