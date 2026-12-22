@@ -10,6 +10,7 @@ namespace Zan.Gui.WebView;
 internal static class WkData {
     // Stable opaque UUID for each named persistent store. Older systems share a
     // non-persistent store only between live views of the same name.
+    static object storeLock = new object();
     static Dict<string, nint> stores = new Dict<string, nint>();
     static Dict<string, int> counts = new Dict<string, int>();
     static nint Id(string name) {
@@ -31,7 +32,12 @@ internal static class WkData {
         nint store = Wk.Send(cfg, "websiteDataStore");
         if (owner != null && (owner.Options.PrivateMode || (owner.Options.ProxyHost != "" && name == ""))) { store = Wk.Send(cls, "nonPersistentDataStore"); }
         else if (name != null && name != "") {
-            if (WkData.stores.ContainsKey(name)) { store = WkData.stores[name]; }
+            nint cachedStore = (nint)0;
+            bool hasCached = false;
+            lock (WkData.storeLock) {
+                hasCached = WkData.stores.TryGetValue(name, out cachedStore);
+            }
+            if (hasCached) { store = cachedStore; }
             else if (Wk.Has(cls, "dataStoreForIdentifier:")) {
                 nint id = WkData.Id(name);
                 if (id == 0) { return (nint)0; }
@@ -48,8 +54,11 @@ internal static class WkData {
         if (owner != null && !owner.Options.PrivateMode && owner.profileId != "") {
             string name = owner.profileId;
             v.StoreName = name;
-            WkData.stores[name] = v.Store;
-            WkData.counts[name] = WkData.counts.ContainsKey(name) ? WkData.counts[name] + 1 : 1;
+            lock (WkData.storeLock) {
+                WkData.stores[name] = v.Store;
+                int prev = 0;
+                WkData.counts[name] = WkData.counts.TryGetValue(name, out prev) ? prev + 1 : 1;
+            }
         }
         if (v.CookieStore == 0) { return; }
         Wk.One(v.CookieStore, "addObserver:", v.Delegate);
@@ -58,10 +67,15 @@ internal static class WkData {
     public static void Forget(MacWebViewInstance v) {
         if (v.CookieStore != 0) { Wk.One(v.CookieStore, "removeObserver:", v.Delegate); }
         string name = v.StoreName;
-        if (name != "" && WkData.counts.ContainsKey(name)) {
-            int n = WkData.counts[name] - 1;
-            if (n == 0) { WkData.stores.Remove(name); WkData.counts.Remove(name); }
-            else { WkData.counts[name] = n; }
+        if (name != "") {
+            lock (WkData.storeLock) {
+                int cur = 0;
+                if (WkData.counts.TryGetValue(name, out cur)) {
+                    int n = cur - 1;
+                    if (n <= 0) { WkData.stores.Remove(name); WkData.counts.Remove(name); }
+                    else { WkData.counts[name] = n; }
+                }
+            }
         }
     }
     public static void Refresh(MacWebViewInstance v) {

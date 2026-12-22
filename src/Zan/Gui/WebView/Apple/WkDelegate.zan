@@ -16,6 +16,7 @@ internal class WkEvent {
 
 internal static class WkDelegate {
     static nint cls;
+    static object delegateLock = new object();
     static Dict<nint, int> delegates = new Dict<nint, int>();
     static bool registered;
     public static bool Ensure() {
@@ -52,13 +53,17 @@ internal static class WkDelegate {
         if ((ok & 255) == 0) { WkDelegate.registered = false; }
     }
     public static MacWebViewInstance Lookup(nint self) {
-        if (!WkDelegate.delegates.ContainsKey(self)) { return null; }
-        return MacWebView.Get(WkDelegate.delegates[self]);
+        int h = 0;
+        bool ok = false;
+        lock (WkDelegate.delegateLock) {
+            ok = WkDelegate.delegates.TryGetValue(self, out h);
+        }
+        return ok ? MacWebView.Get(h) : null;
     }
     public static nint New() { return Wk.Send(WkDelegate.cls, "new"); }
     public static void Attach(MacWebViewInstance v) {
         v.Delegate = WkDelegate.New();
-        WkDelegate.delegates[v.Delegate] = v.Handle;
+        lock (WkDelegate.delegateLock) { WkDelegate.delegates[v.Delegate] = v.Handle; }
         Wk.One(v.WebView, "setNavigationDelegate:", v.Delegate);
         Wk.One(v.WebView, "setUIDelegate:", v.Delegate);
         WkDelegate.Observe(v, true);
@@ -78,7 +83,7 @@ internal static class WkDelegate {
         }
     }
     public static void Detach(MacWebViewInstance v) {
-        WkDelegate.delegates.Remove(v.Delegate);
+        lock (WkDelegate.delegateLock) { WkDelegate.delegates.Remove(v.Delegate); }
         WkDelegate.Observe(v, false);
         WkData.Forget(v);
         WkScheme.Cancel(v.Handle);

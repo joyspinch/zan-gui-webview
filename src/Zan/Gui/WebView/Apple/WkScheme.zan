@@ -12,6 +12,7 @@ namespace Zan.Gui.WebView;
 // http/https. Do not silently rewrite an https origin into a different one.
 internal class WkScheme {
     const long MaxAssetBytes = 134217728L;
+    static object activeLock = new object();
     static Dict<nint, WkScheme> active = new Dict<nint, WkScheme>();
     nint task;
     int handle;
@@ -57,7 +58,7 @@ internal class WkScheme {
         if (root == "" || root == "/" || !file.StartsWith(root + "/")) { WkScheme.Fail(task); return; }
         WkScheme load = new WkScheme();
         load.task = task; load.handle = v.Handle; load.path = file;
-        WkScheme.active[task] = load;
+        lock (WkScheme.activeLock) { WkScheme.active[task] = load; }
         TaskScheduler.RunSafe(() => {
             byte[] data = null;
             try {
@@ -68,18 +69,36 @@ internal class WkScheme {
             } catch (Exception) { data = null; }
             Dispatcher.Post(() => {
                 WkScheme cur = null;
-                if (WkScheme.active.TryGetValue(task, out cur) && cur != null) {
+                lock (WkScheme.activeLock) {
+                    WkScheme.active.TryGetValue(task, out cur);
+                }
+                if (cur != null) {
                     cur.bytes = data;
                     cur.Deliver();
                 }
             });
         });
     }
-    bool Active() { return WkScheme.active.ContainsKey(task) && WkScheme.active[task] == this; }
+    bool Active() {
+        WkScheme cur = null;
+        lock (WkScheme.activeLock) {
+            return WkScheme.active.TryGetValue(task, out cur) && cur == this;
+        }
+    }
+    bool TakeIfActive() {
+        WkScheme cur = null;
+        lock (WkScheme.activeLock) {
+            if (WkScheme.active.TryGetValue(task, out cur) && cur == this) {
+                WkScheme.active.Remove(task);
+                return true;
+            }
+        }
+        return false;
+    }
     void Deliver() {
         if (!Active()) { return; }
-        if (MacWebView.Get(handle) == null) { WkScheme.active.Remove(task); return; }
-        if (bytes == null) { WkScheme.active.Remove(task); WkScheme.Fail(task); return; }
+        if (MacWebView.Get(handle) == null) { TakeIfActive(); return; }
+        if (bytes == null) { if (TakeIfActive()) { WkScheme.Fail(task); } return; }
         nint url = Wk.Send(Wk.Send(task, "request"), "URL");
         nint response = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, Wk.Send(Wk.Class("NSURLResponse"), "alloc"),
             Wk.Sel("initWithURL:MIMEType:expectedContentLength:textEncodingName:"), url, Wk.Str(WkScheme.Mime(path)), (long)bytes.Length, (nint)0);
@@ -87,16 +106,20 @@ internal class WkScheme {
         Wk.Send(response, "release");
         if (!Active()) { return; }
         Wk.One(task, "didReceiveData:", Wk.Two(Wk.Class("NSData"), "dataWithBytes:length:", (nint)bytes, (nint)bytes.Length));
-        if (Active()) { WkScheme.active.Remove(task); Wk.Send(task, "didFinish"); }
+        if (TakeIfActive()) { Wk.Send(task, "didFinish"); }
     }
     public static void Cancel(int handle) {
-        List<nint> tasks = new List<nint>();
-        foreach (nint id in WkScheme.active) {
-            if (WkScheme.active[id].handle == handle) { tasks.Add(id); }
+        lock (WkScheme.activeLock) {
+            List<nint> tasks = new List<nint>();
+            foreach (nint id in WkScheme.active) {
+                if (WkScheme.active[id].handle == handle) { tasks.Add(id); }
+            }
+            foreach (nint id in tasks) { WkScheme.active.Remove(id); }
         }
-        foreach (nint id in tasks) { WkScheme.active.Remove(id); }
     }
     [UnmanagedCallersOnly]
-    public static void Stop(nint self, nint cmd, nint wv, nint task) { WkScheme.active.Remove(task); }
+    public static void Stop(nint self, nint cmd, nint wv, nint task) {
+        lock (WkScheme.activeLock) { WkScheme.active.Remove(task); }
+    }
 }
 #endif
