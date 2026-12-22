@@ -1,6 +1,10 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Browser;
+#if MACOS
+using Zan.Gui.WebView.Apple;
+#endif
+
 
 namespace Zan.Gui.WebView;
 

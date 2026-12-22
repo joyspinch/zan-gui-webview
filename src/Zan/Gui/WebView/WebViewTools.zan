@@ -3,6 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Zan.Gui;
+#if MACOS
+using Zan.Gui.WebView.Apple;
+#endif
+
 
 namespace Zan.Gui.WebView;
 

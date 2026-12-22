@@ -5,8 +5,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Zan.Gui;
-
-namespace Zan.Gui.WebView;
+namespace Zan.Gui.WebView.Apple;
 
 // Opt-in custom scheme for a single local asset directory. WKWebView owns
 // http/https. Do not silently rewrite an https origin into a different one.

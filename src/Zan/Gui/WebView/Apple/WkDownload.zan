@@ -4,8 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Zan.Gui;
-
-namespace Zan.Gui.WebView;
+namespace Zan.Gui.WebView.Apple;
 
 // Retain active downloads through completion. A caller must supply a destination
 // or explicitly opt in to a download directory. Never overwrite an existing file.

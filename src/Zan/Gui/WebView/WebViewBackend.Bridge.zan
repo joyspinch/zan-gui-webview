@@ -1,5 +1,9 @@
 using System;
 using System.Diagnostics;
+#if MACOS
+using Zan.Gui.WebView.Apple;
+#endif
+
 
 namespace Zan.Gui.WebView;
 

@@ -4,8 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Zan.Gui;
-
-namespace Zan.Gui.WebView;
+namespace Zan.Gui.WebView.Apple;
 
 // All AppKit objects, requests and callbacks live on the UI thread. Only the
 // immutable result is handed to the waiting coroutine. WebKit copies a stack
