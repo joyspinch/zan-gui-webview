@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using Zan.Gui;
 
@@ -587,7 +588,7 @@ public partial class WebView2 {
         string root = Interop.EnvVar("LOCALAPPDATA");
         if (root == "") { root = Interop.EnvVar("TEMP"); }
         if (root == "") { root = "."; }
-        return root + "\\ZanGui\\WebView2\\" + safe;
+        return Path.Combine(Path.Combine(Path.Combine(root, "ZanGui"), "WebView2"), safe);
     }
 
     // 保证配置文件文件夹是单个安全的路径段。

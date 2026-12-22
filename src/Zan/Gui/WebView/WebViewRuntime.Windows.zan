@@ -1,5 +1,6 @@
 #if WINDOWS
 using Zan.Gui;
+using System.IO;
 
 namespace Zan.Gui.WebView;
 
@@ -38,7 +39,7 @@ public partial class WebViewRuntime {
         }
         string temp = Interop.EnvVar("TEMP");
         if (temp == "") { temp = "."; }
-        string file = temp + "\\MicrosoftEdgeWebview2Setup.exe";
+        string file = Path.Combine(temp, "MicrosoftEdgeWebview2Setup.exe");
         nint u = Wide.Of(BootstrapperUrl());
         nint f = Wide.Of(file);
         int hr = UrlDownloadToFile(0, u, f, 0, 0);
