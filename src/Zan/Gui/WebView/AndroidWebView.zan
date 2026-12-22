@@ -72,59 +72,63 @@ internal static class AndroidWebView {
         if (act == (nint)0) { return false; }
         nint env = AndroidJni.appEnv;
         if (!AndroidJni.PushFrame(env, 8)) { return false; }
-        nint args = NativeMemory.Alloc(48);
-        if (args == (nint)0) { AndroidJni.PopFrame(env); return false; }
-        NativeMemory.Fill(args, 0, 48);
-        string sig = "(Landroid/app/Activity;I";
-        string str = "Ljava/lang/String;";
-        Marshal.WriteIntPtr(args, 0, act);
-        Marshal.WriteInt32(args, 8, h);
-        if (method == "frame") {
-            sig = sig + "IIII";
-            Marshal.WriteInt32(args, 16, x);
-            Marshal.WriteInt32(args, 24, y);
-            Marshal.WriteInt32(args, 32, w);
-            Marshal.WriteInt32(args, 40, height);
-        } else if (method == "visible" || method == "zoom" || method == "devTools" || method == "contextMenu") {
-            sig = sig + "I";
-            Marshal.WriteInt32(args, 16, x);
-        } else if (method == "getCookie" || method == "setCookie") {
-            sig = "(" + str;
-            Marshal.WriteIntPtr(args, 0, AndroidJni.NewJString(env, a));
-            if (method == "setCookie") {
-                sig = sig + str + str;
-                Marshal.WriteIntPtr(args, 8, AndroidJni.NewJString(env, b));
-                Marshal.WriteIntPtr(args, 16, AndroidJni.NewJString(env, c));
-            }
-        } else if (method == "clearCookies") {
-            sig = "(";
-        } else if (method == "clip" || method == "navigate" || method == "loadHtml" || method == "eval" ||
-                   method == "evalAsync" || method == "evalResult" || method == "addScript" || method == "addStyle" ||
-                   method == "addHandler" || method == "removeHandler") {
-            sig = sig + str;
-            Marshal.WriteIntPtr(args, 16, AndroidJni.NewJString(env, a));
-            if (method == "loadHtml") {
-                sig = sig + str;
-                Marshal.WriteIntPtr(args, 24, AndroidJni.NewJString(env, b));
-            } else if (method == "addScript" || method == "evalResult") {
+        nint args = (nint)0;
+        try {
+            args = NativeMemory.Alloc(48);
+            if (args == (nint)0) { return false; }
+            NativeMemory.Fill(args, 0, 48);
+            string sig = "(Landroid/app/Activity;I";
+            string str = "Ljava/lang/String;";
+            Marshal.WriteIntPtr(args, 0, act);
+            Marshal.WriteInt32(args, 8, h);
+            if (method == "frame") {
+                sig = sig + "IIII";
+                Marshal.WriteInt32(args, 16, x);
+                Marshal.WriteInt32(args, 24, y);
+                Marshal.WriteInt32(args, 32, w);
+                Marshal.WriteInt32(args, 40, height);
+            } else if (method == "visible" || method == "zoom" || method == "devTools" || method == "contextMenu") {
                 sig = sig + "I";
-                Marshal.WriteInt32(args, 24, x);
+                Marshal.WriteInt32(args, 16, x);
+            } else if (method == "getCookie" || method == "setCookie") {
+                sig = "(" + str;
+                Marshal.WriteIntPtr(args, 0, AndroidJni.NewJString(env, a));
+                if (method == "setCookie") {
+                    sig = sig + str + str;
+                    Marshal.WriteIntPtr(args, 8, AndroidJni.NewJString(env, b));
+                    Marshal.WriteIntPtr(args, 16, AndroidJni.NewJString(env, c));
+                }
+            } else if (method == "clearCookies") {
+                sig = "(";
+            } else if (method == "clip" || method == "navigate" || method == "loadHtml" || method == "eval" ||
+                       method == "evalAsync" || method == "evalResult" || method == "addScript" || method == "addStyle" ||
+                       method == "addHandler" || method == "removeHandler") {
+                sig = sig + str;
+                Marshal.WriteIntPtr(args, 16, AndroidJni.NewJString(env, a));
+                if (method == "loadHtml") {
+                    sig = sig + str;
+                    Marshal.WriteIntPtr(args, 24, AndroidJni.NewJString(env, b));
+                } else if (method == "addScript" || method == "evalResult") {
+                    sig = sig + "I";
+                    Marshal.WriteInt32(args, 24, x);
+                }
             }
+            bool ok = false;
+            if (method == "create") {
+                ok = AndroidJni.CallStaticObject(env, webClass, method, sig + ")Landroid/webkit/WebView;", args) != (nint)0;
+            } else if (result != null) {
+                nint text = AndroidJni.CallStaticObject(env, webClass, method, sig + ")" + str, args);
+                ok = text != (nint)0;
+                result.Text = AndroidJni.ReadJString(env, text);
+            } else {
+                nint mid = AndroidJni.MethodId(env, webClass, method, sig + ")V", true);
+                if (mid != (nint)0) { ok = AndroidJni.CallStaticVoidId(env, webClass, mid, args); }
+            }
+            return ok;
+        } finally {
+            if (args != (nint)0) { NativeMemory.Free(args); }
+            AndroidJni.PopFrame(env);
         }
-        bool ok = false;
-        if (method == "create") {
-            ok = AndroidJni.CallStaticObject(env, webClass, method, sig + ")Landroid/webkit/WebView;", args) != (nint)0;
-        } else if (result != null) {
-            nint text = AndroidJni.CallStaticObject(env, webClass, method, sig + ")" + str, args);
-            ok = text != (nint)0;
-            result.Text = AndroidJni.ReadJString(env, text);
-        } else {
-            nint mid = AndroidJni.MethodId(env, webClass, method, sig + ")V", true);
-            if (mid != (nint)0) { ok = AndroidJni.CallStaticVoidId(env, webClass, mid, args); }
-        }
-        NativeMemory.Free(args);
-        AndroidJni.PopFrame(env);
-        return ok;
     }
 
     [UnmanagedCallersOnly]
@@ -213,33 +217,36 @@ internal static class AndroidWebView {
             job.Ready = new Gate();
             v.Pending[token] = job;
         }
-        bool sent = Dispatcher.Post(() => {
-            lock (sync) {
-                AndroidWebViewInstance view = Get(h);
-                if (view == null || !view.Pending.ContainsKey(token)) { return; }
-            }
-            if (cookies) {
-                string text = GetCookies(h, input);
+        try {
+            bool sent = Dispatcher.Post(() => {
                 lock (sync) {
-                    AndroidWebViewInstance owner = Get(h);
-                    if (owner != null && owner.Pending.ContainsKey(token)) {
-                        job.Text = text;
-                        job.Ready.Signal();
-                    }
+                    AndroidWebViewInstance view = Get(h);
+                    if (view == null || !view.Pending.ContainsKey(token)) { return; }
                 }
-            } else if (!Call(h, "evalResult", input, "", "", token)) { job.Ready.Signal(); }
-        });
-        if (sent) {
-            AndroidPlatform platform = AndroidPlatform.current;
-            if (platform != null) { platform.Wake(); }
-            await job.Ready.Wait(timeoutMs > 0 ? timeoutMs : 5000);
+                if (cookies) {
+                    string text = GetCookies(h, input);
+                    lock (sync) {
+                        AndroidWebViewInstance owner = Get(h);
+                        if (owner != null && owner.Pending.ContainsKey(token)) {
+                            job.Text = text;
+                            job.Ready.Signal();
+                        }
+                    }
+                } else if (!Call(h, "evalResult", input, "", "", token)) { job.Ready.Signal(); }
+            });
+            if (sent) {
+                AndroidPlatform platform = AndroidPlatform.current;
+                if (platform != null) { platform.Wake(); }
+                await job.Ready.Wait(timeoutMs > 0 ? timeoutMs : 5000);
+            }
+            return job.Text;
+        } finally {
+            lock (sync) {
+                AndroidWebViewInstance current = Get(h);
+                if (current != null) { current.Pending.Remove(token); }
+            }
+            job.Ready.Close();
         }
-        lock (sync) {
-            AndroidWebViewInstance current = Get(h);
-            if (current != null) { current.Pending.Remove(token); }
-        }
-        job.Ready.Close();
-        return job.Text;
     }
 
     public static string GetCookies(int h, string url) {
