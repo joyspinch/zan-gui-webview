@@ -592,12 +592,6 @@ public partial class WebView2 {
     }
 
     // 保证配置文件文件夹是单个安全的路径段。
-    public static bool IsSafeChar(char ch) {
-        if (ch >= 'a' && ch <= 'z') { return true; }
-        if (ch >= 'A' && ch <= 'Z') { return true; }
-        if (ch >= '0' && ch <= '9') { return true; }
-        if (ch == '-' || ch == '_') { return true; }
-        return false;
-    }
+    public static bool IsSafeChar(char ch) { return WebViewTools.IsSafeChar(ch); }
 
 }

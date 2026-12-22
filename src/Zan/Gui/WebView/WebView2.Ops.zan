@@ -373,50 +373,11 @@ public partial class WebView2 {
 
     // JS 字符串字面量（带双引号）：转义反斜杠、引号与控制字符，防注入
     // 进的文本破坏脚本结构。
-    public static string JsQuote(string s) {
-        if (s == null || s.Length == 0) { return "\"\""; }
-        StringBuilder sb = new StringBuilder();
-        sb.Append("\"");
-        for (int i = 0; i < s.Length; i = i + 1) {
-            int code = s[i] & 255;
-            if (code == 92) { sb.Append("\\\\"); }
-            else if (code == 34) { sb.Append("\\\""); }
-            else if (code == 10) { sb.Append("\\n"); }
-            else if (code == 13) { sb.Append("\\r"); }
-            else if (code == 9) { sb.Append("\\t"); }
-            else if (code < 32) {
-                string hex = "0123456789abcdef";
-                sb.Append("\\u00");
-                sb.Append(hex, (code >> 4) & 15, 1);
-                sb.Append(hex, code & 15, 1);
-            } else {
-                sb.Append(s, i, 1);
-            }
-        }
-        sb.Append("\"");
-        return sb.ToString();
-    }
+    public static string JsQuote(string s) { return WebViewTools.JsQuote(s); }
 
-    // <name> 通道的 shim：把 WebView2 的 window.chrome.webview 桥包装成
-    // 与 macOS 同形的 window.webkit.messageHandlers.<name>.postMessage。
-    // 字符串原样传递，其他类型 JSON 序列化，两端正文语义一致。
-    public static string ShimScript(string name) {
-        char tab = (char)9;
-        string q = WebView2.JsQuote(name);
-        return "(function(){var w=window.webkit=window.webkit||{};"
-             + "var m=w.messageHandlers=w.messageHandlers||{};"
-             + "m[" + q + "]={postMessage:function(x){"
-             + "try{window.chrome.webview.postMessage(" + q
-             + "+" + WebView2.JsQuote("" + tab)
-             + "+(typeof x==='string'?x:JSON.stringify(x)));}catch(e){}}};})();";
-    }
+    public static string ShimScript(string name) { return WebViewTools.ShimScript(name); }
 
-    // document-end 语义仿真：解析未完挂 DOMContentLoaded，否则立即执行。
-    public static string DeferToDomReady(string js) {
-        return "(function(){var f=function(){" + js + "};"
-             + "if(document.readyState==='loading'){"
-             + "document.addEventListener('DOMContentLoaded',f);}else{f();}})();";
-    }
+    public static string DeferToDomReady(string js) { return WebViewTools.DeferToDomReady(js); }
 
     // ---- 缩放 / DevTools / 站点数据 ------------------------------------
 
@@ -668,26 +629,7 @@ public partial class WebView2 {
     }
 
     // URL 的主机部分：去掉协议、路径、查询和端口。
-    public static string HostOf(string url) {
-        if (url == null || url.Length == 0) { return ""; }
-        int n = url.Length;
-        int start = 0;
-        int i = 0;
-        while (i + 2 < n) {
-            if (url[i] == ':' && url[i + 1] == '/' && url[i + 2] == '/') {
-                start = i + 3;
-                break;
-            }
-            i = i + 1;
-        }
-        i = start;
-        while (i < n) {
-            char ch = url[i];
-            if (ch == '/' || ch == '?' || ch == '#' || ch == ':') { break; }
-            i = i + 1;
-        }
-        return i > start ? url.Substring(start, i - start) : "";
-    }
+    public static string HostOf(string url) { return WebViewTools.HostOf(url); }
 
     // 释放 COM 引用、关闭控制器并销毁宿主子窗口与回调对象。
     public void Dispose() {

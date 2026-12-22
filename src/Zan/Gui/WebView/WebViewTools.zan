@@ -1,3 +1,4 @@
+using System.Text;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -294,13 +295,83 @@ public class WebViewTools {
         return false;
         #endif
     }
+    public static string JsQuote(string s) {
+        if (s == null || s.Length == 0) { return "\"\""; }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("\"");
+        for (int i = 0; i < s.Length; i = i + 1) {
+            int code = s[i] & 255;
+            if (code == 92) { sb.Append("\\\\"); }
+            else if (code == 34) { sb.Append("\\\""); }
+            else if (code == 10) { sb.Append("\\n"); }
+            else if (code == 13) { sb.Append("\\r"); }
+            else if (code == 9) { sb.Append("\\t"); }
+            else if (code < 32) {
+                string hex = "0123456789abcdef";
+                sb.Append("\\u00");
+                sb.Append(hex, (code >> 4) & 15, 1);
+                sb.Append(hex, code & 15, 1);
+            } else {
+                sb.Append(s, i, 1);
+            }
+        }
+        sb.Append("\"");
+        return sb.ToString();
+    }
+
+    public static string ShimScript(string name) {
+        char tab = (char)9;
+        string q = WebViewTools.JsQuote(name);
+        return "(function(){var w=window.webkit=window.webkit||{};"
+             + "var m=w.messageHandlers=w.messageHandlers||{};"
+             + "m[" + q + "]={postMessage:function(x){"
+             + "try{window.chrome.webview.postMessage(" + q
+             + "+" + WebViewTools.JsQuote("" + tab)
+             + "+(typeof x==='string'?x:JSON.stringify(x)));}catch(e){}}};})();";
+    }
+
+    public static string DeferToDomReady(string js) {
+        return "(function(){var f=function(){" + js + "};"
+             + "if(document.readyState==='loading'){"
+             + "document.addEventListener('DOMContentLoaded',f);}else{f();}})();";
+    }
+
+    public static string HostOf(string url) {
+        if (url == null || url.Length == 0) { return ""; }
+        int n = url.Length;
+        int start = 0;
+        int i = 0;
+        while (i + 2 < n) {
+            if (url[i] == ':' && url[i + 1] == '/' && url[i + 2] == '/') {
+                start = i + 3;
+                break;
+            }
+            i = i + 1;
+        }
+        i = start;
+        while (i < n) {
+            char ch = url[i];
+            if (ch == '/' || ch == '?' || ch == '#' || ch == ':') { break; }
+            i = i + 1;
+        }
+        return i > start ? url.Substring(start, i - start) : "";
+    }
+
+    public static bool IsSafeChar(char ch) {
+        if (ch >= 'a' && ch <= 'z') { return true; }
+        if (ch >= 'A' && ch <= 'Z') { return true; }
+        if (ch >= '0' && ch <= '9') { return true; }
+        if (ch == '-' || ch == '_') { return true; }
+        return false;
+    }
+
     public void PostMessage(string message, string targetOrigin) {
         if (Handle() == 0 || targetOrigin == null || targetOrigin == "") { return; }
-        view.EvalAsync("window.postMessage(" + WebView2.JsQuote(message) + "," + WebView2.JsQuote(targetOrigin) + ")");
+        view.EvalAsync("window.postMessage(" + WebViewTools.JsQuote(message) + "," + WebViewTools.JsQuote(targetOrigin) + ")");
     }
     public async string CallJsAsync(string functionName, string argument, int timeoutMs = 5000) {
         if (Handle() == 0) { return ""; }
-        string js = "window[" + WebView2.JsQuote(functionName) + "](" + WebView2.JsQuote(argument) + ")";
+        string js = "window[" + WebViewTools.JsQuote(functionName) + "](" + WebViewTools.JsQuote(argument) + ")";
         string result = await view.EvalWithResultAsync(js, timeoutMs);
         return result;
     }

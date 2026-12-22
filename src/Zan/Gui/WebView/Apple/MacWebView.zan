@@ -555,7 +555,7 @@ internal static class MacWebView {
 
     public static bool AddStyle(int h, string css) {
         if (css == null) { return false; }
-        string js = "(function(){var s=document.createElement('style');s.textContent=" + WebView2.JsQuote(css) + ";(document.head||document.documentElement).appendChild(s);})();";
+        string js = "(function(){var s=document.createElement('style');s.textContent=" + WebViewTools.JsQuote(css) + ";(document.head||document.documentElement).appendChild(s);})();";
         return MacWebView.AddScript(h, js, true);
     }
 
