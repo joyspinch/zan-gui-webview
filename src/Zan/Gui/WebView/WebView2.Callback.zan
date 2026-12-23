@@ -376,16 +376,6 @@ public partial class WebView2 {
         return sb.ToString();
     }
 
-    // 将 Cookie 列表呈现为 "name=value; name2=value2"。
-    public static string Serialize(nint list) {
-        return WebView2.FormatCookies(WebView2.ExtractCookies(list));
-    }
-
-    // 将 Cookie 列表呈现为包含完整信息的制表符分隔行（每行一个：name\tvalue\tdomain\tpath\n）。
-    public static string SerializeDetails(nint list) {
-        return WebView2.FormatCookieDetails(WebView2.ExtractCookies(list));
-    }
-
     // 直接从 COM 接口解构出强类型 List<WebCookie>，复用单个输出槽避免逐项原生分配。
     public static List<WebCookie> ExtractCookies(nint list) {
         List<WebCookie> result = new List<WebCookie>();

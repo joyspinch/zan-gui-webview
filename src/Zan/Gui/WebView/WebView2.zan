@@ -105,12 +105,8 @@ public partial class WebView2 {
     // 槽 3：get_Settings，读取当前环境设置接口 ICoreWebView2Settings。
     public static int SlotGetSettings() { return 3; }
     // ICoreWebView2Settings 的 vtable 槽。
-    // 槽 11：get_AreDevToolsEnabled
-    public static int SlotGetAreDevToolsEnabled() { return 11; }
     // 槽 12：put_AreDevToolsEnabled
     public static int SlotPutAreDevToolsEnabled() { return 12; }
-    // 槽 13：get_AreDefaultContextMenusEnabled
-    public static int SlotGetAreDefaultContextMenusEnabled() { return 13; }
     // 槽 14：put_AreDefaultContextMenusEnabled
     public static int SlotPutAreDefaultContextMenusEnabled() { return 14; }
     // 槽 4：get_Source，读取当前页面 URI。
@@ -618,3 +614,7 @@ public partial class WebView2 {
     public static bool IsSafeChar(char ch) { return WebViewTools.IsSafeChar(ch); }
 
 }
+
+internal delegate int WvCreateEnvFn(nint browserFolder, nint userDataFolder, nint options, nint handler);
+internal delegate int WvGetVersionFn(nint folder, nint version);
+internal delegate int WvPutZoomFn(nint self, double zoom);

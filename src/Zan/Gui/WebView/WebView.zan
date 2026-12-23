@@ -87,7 +87,7 @@ public class WebView : IBrowserView {
     // 原生视图创建前登记的桥接内容，创建时补上（宿主通常在构造后、
     // 第一帧之前就注册 handler / 注入脚本）。
     public List<string> pendingHandlers;
-    public List<PendingScriptItem> pendingScripts;
+    internal List<PendingScriptItem> pendingScripts;
     public List<string> pendingStyles;
     // 挂起的 Cookie 写入（原生视图创建前登记，创建后补上）。
     public List<PendingCookieItem> pendingCookies;
@@ -742,5 +742,16 @@ public class WebView : IBrowserView {
     // 是否带协议前缀（"://"，或 data:/about: 这类无 // 的 scheme）。
     public static bool HasScheme(string s) {
         return BrowserUrl.HasScheme(s);
+    }
+}
+
+// 挂起的脚本注入项强类型实体（消除 "0"/"1" + js 字符串拼接反模式）。
+internal class PendingScriptItem {
+    public string script;
+    public bool atDocumentEnd;
+
+    public PendingScriptItem(string script, bool atDocumentEnd) {
+        this.script = script != null ? script : "";
+        this.atDocumentEnd = atDocumentEnd;
     }
 }
