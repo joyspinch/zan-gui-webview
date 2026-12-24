@@ -607,8 +607,8 @@ internal static class LinuxWebView {
     public static void RemoveHandler(int h, string handlerName) {
         LinuxWebViewInstance inst = LinuxWebView.Get(h);
         if (inst == null || handlerName == null || handlerName == "") { return; }
-        if (inst.HandlerSignalIds.ContainsKey(handlerName)) {
-            ulong sigId = inst.HandlerSignalIds[handlerName];
+        ulong sigId = 0UL;
+        if (inst.HandlerSignalIds.TryGetValue(handlerName, out sigId)) {
             inst.HandlerSignalIds.Remove(handlerName);
             if (sigId != 0UL && LinuxWebView.fnGSignalDisconnect != (nint)0) {
                 NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnGSignalDisconnect, inst.UserContent, sigId);

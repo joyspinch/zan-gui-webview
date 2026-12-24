@@ -38,8 +38,8 @@ internal static class AndroidWebView {
     static bool registered;
 
     static AndroidWebViewInstance Get(int h) {
-        if (!instances.ContainsKey(h)) { return null; }
-        return instances[h];
+        AndroidWebViewInstance inst = null;
+        return instances.TryGetValue(h, out inst) ? inst : null;
     }
 
     static nint Activity() {
@@ -154,10 +154,12 @@ internal static class AndroidWebView {
             } else if (kind == 9) {
                 if (v.Messages.Count() >= 256) { v.Messages.Dequeue(); v.Dropped++; }
                 v.Messages.Enqueue(a + "\t" + b);
-            } else if (kind == 10 && v.Pending.ContainsKey(first)) {
-                AndroidWebResult job = v.Pending[first];
-                job.Text = a;
-                job.Ready.Signal();
+            } else if (kind == 10) {
+                AndroidWebResult job = null;
+                if (v.Pending.TryGetValue(first, out job)) {
+                    job.Text = a;
+                    job.Ready.Signal();
+                }
             }
         }
         AndroidPlatform platform = AndroidPlatform.current;
