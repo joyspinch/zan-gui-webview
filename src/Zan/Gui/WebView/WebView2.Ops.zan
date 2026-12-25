@@ -99,7 +99,7 @@ public partial class WebView2 {
             nint u = Wide.Of(target);
             int hr = Com.Call1(core, WebView2.SlotNavigate(), u);
             if (!Com.Ok(hr)) {
-                Console.WriteLine("[WV2] Navigate failed hr="
+                Console.ErrorWriteLine("[WV2] Navigate failed hr="
                     + Convert.ToString(hr) + " url=" + target);
             }
             Wide.Free(u);
@@ -126,7 +126,7 @@ public partial class WebView2 {
             if (!Com.Ok(hr)) {
                 // 以前这里吞掉 HRESULT：正文没装上时页面停在 about:blank，
                 // 宿主只看到"空白"，看不到任何原因。
-                Console.WriteLine("[WV2] NavigateToString failed hr="
+                Console.ErrorWriteLine("[WV2] NavigateToString failed hr="
                     + Convert.ToString(hr) + " bytes="
                     + Convert.ToString(html == null ? 0 : html.Length));
             }
@@ -213,7 +213,7 @@ public partial class WebView2 {
             int hr = Com.Call2(core, WebView2.SlotExecuteScript(), script, sink);
             Wide.Free(script);
             if (!Com.Ok(hr)) {
-                Console.WriteLine("[WV2] ExecuteScript hr=" + Convert.ToString(hr));
+                Console.ErrorWriteLine("[WV2] ExecuteScript hr=" + Convert.ToString(hr));
                 evalGate.Signal();
             }
         });
@@ -462,7 +462,7 @@ public partial class WebView2 {
         if (core == 0) { return 0; }
         nint c2 = Com.Query(core, WebView2.IidWebView2_2());
         if (c2 == 0) {
-            Console.WriteLine("[WV2] Query IidWebView2_2 failed, c2=0!");
+            Console.ErrorWriteLine("[WV2] Query IidWebView2_2 failed, c2=0!");
             return 0;
         }
         nint cell = NativeMemory.Alloc(8);
@@ -472,7 +472,7 @@ public partial class WebView2 {
         NativeMemory.Free(cell);
         Com.Release(c2);
         if (!Com.Ok(hr) || cm == 0) {
-            Console.WriteLine("[WV2] SlotGetCookieManager failed hr=" + Convert.ToString(hr) + " cm=" + Convert.ToString((long)cm));
+            Console.ErrorWriteLine("[WV2] SlotGetCookieManager failed hr=" + Convert.ToString(hr) + " cm=" + Convert.ToString((long)cm));
             return 0;
         }
         return cm;
@@ -487,7 +487,7 @@ public partial class WebView2 {
         WebView2.IssueOnUi(() => {
             nint cm = this.Cookies();
             if (cm == 0) {
-                Console.WriteLine("[WV2] Cookies() returned 0!");
+                Console.ErrorWriteLine("[WV2] Cookies() returned 0!");
                 cookieGate.Signal();
                 return;
             }
@@ -497,7 +497,7 @@ public partial class WebView2 {
             if (u != 0) { Wide.Free(u); }
             Com.Release(cm);
             if (!Com.Ok(hr)) {
-                Console.WriteLine("[WV2] SlotGetCookies hr=" + Convert.ToString(hr));
+                Console.ErrorWriteLine("[WV2] SlotGetCookies hr=" + Convert.ToString(hr));
                 cookieGate.Signal();
             }
         });
@@ -514,7 +514,7 @@ public partial class WebView2 {
         WebView2.IssueOnUi(() => {
             nint cm = this.Cookies();
             if (cm == 0) {
-                Console.WriteLine("[WV2] Cookies() returned 0!");
+                Console.ErrorWriteLine("[WV2] Cookies() returned 0!");
                 cookieGate.Signal();
                 return;
             }
@@ -524,7 +524,7 @@ public partial class WebView2 {
             if (u != 0) { Wide.Free(u); }
             Com.Release(cm);
             if (!Com.Ok(hr)) {
-                Console.WriteLine("[WV2] SlotGetCookies hr=" + Convert.ToString(hr));
+                Console.ErrorWriteLine("[WV2] SlotGetCookies hr=" + Convert.ToString(hr));
                 cookieGate.Signal();
             }
         });
@@ -542,7 +542,7 @@ public partial class WebView2 {
         WebView2.IssueOnUi(() => {
             nint cm = this.Cookies();
             if (cm == 0) {
-                Console.WriteLine("[WV2] Cookies() returned 0!");
+                Console.ErrorWriteLine("[WV2] Cookies() returned 0!");
                 cookieGate.Signal();
                 return;
             }
@@ -552,7 +552,7 @@ public partial class WebView2 {
             if (u != 0) { Wide.Free(u); }
             Com.Release(cm);
             if (!Com.Ok(hr)) {
-                Console.WriteLine("[WV2] SlotGetCookies hr=" + Convert.ToString(hr));
+                Console.ErrorWriteLine("[WV2] SlotGetCookies hr=" + Convert.ToString(hr));
                 cookieGate.Signal();
             }
         });
