@@ -358,6 +358,7 @@ public partial class WebViewBackend {
 
     // 异步等待 WebView 引擎完全就绪（控制器创建与事件绑定完成）。
     public static async bool EnsureReadyAsync(int h, int timeoutMs = 15000) {
+        if (h <= 0) { return false; }
         #if WINDOWS
         WebView2 w = WebView2.Get(h);
         if (w == null) { return false; }
@@ -367,8 +368,12 @@ public partial class WebViewBackend {
         WkJob ready = new WkJob(h, "ready");
         bool attached = await ready.Run(timeoutMs);
         return attached;
+        #elif LINUX && !ANDROID && !OHOS
+        return LinuxWebView.HasBridge();
+        #elif ANDROID
+        return AndroidWebView.HasBridge();
         #else
-        return true;
+        return false;
         #endif
     }
 
