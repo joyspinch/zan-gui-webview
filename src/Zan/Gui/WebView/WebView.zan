@@ -161,7 +161,6 @@ public class WebView : NativeEmbed, IDisposable {
     public override void OnAttach(nint parentHandle, int x, int y, int w, int h) {
         this.EnsureCreated(parentHandle);
         if (this.supported && this.handle != 0) {
-            this.Handle = (nint)this.handle;
             WebViewBackend.SetFrame(this.handle, x, y, w, h);
         }
     }
@@ -190,7 +189,6 @@ public class WebView : NativeEmbed, IDisposable {
             return;
         }
         this.supported = true;
-        this.Handle = (nint)this.handle;
         for (int i = 0; i < this.pendingHandlers.Count; i = i + 1) {
             WebViewBackend.AddHandler(this.handle, this.pendingHandlers[i]);
         }
