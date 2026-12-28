@@ -26,8 +26,8 @@ public partial class WebView2 {
 
     public int handle;
     public bool disposed;
-    public List<nint> sinkInvokes;
-    public List<nint> sinkObjs;
+    public List<nint> sinkInvokes = new List<nint>();
+    public List<nint> sinkObjs = new List<nint>();
     // 本视图独占的宿主子窗口（WebView2 controller 的父窗口）。
     public nint host;
     public nint env;
@@ -45,46 +45,46 @@ public partial class WebView2 {
     public long winToken;
     public nint respSink;
     public long respToken;
-    public Action<string, int, string> onResourceResponse;
+    public Action<string, int, string>? onResourceResponse = null;
     public int navSeq;
     public int lastStatus;
     public bool loading;
-    public string url;
-    public string title;
-    public string lastRequest;
-    public string evalResult;
-    public string cookieResult;
-    public string cookieDetailsResult;
-    public List<WebCookie> cookieListResult;
+    public string url = "";
+    public string title = "";
+    public string lastRequest = "";
+    public string evalResult = "";
+    public string cookieResult = "";
+    public string cookieDetailsResult = "";
+    public List<WebCookie> cookieListResult = new List<WebCookie>();
     // JS→native 消息桥：页面 postMessage 进入有界队列，宿主逐帧取走。
-    public Queue<string> msgQ;
+    public Queue<string> msgQ = new Queue<string>();
     public int msgDrops;
-    public List<WebViewHandlerEntry> handlers;
+    public List<WebViewHandlerEntry> handlers = new List<WebViewHandlerEntry>();
     // InjectScript/InjectStyle 注册的文档级脚本 id（ClearInjected 撤用）。
-    public List<string> scriptIds;
-    public string pendingScriptId;
+    public List<string> scriptIds = new List<string>();
+    public string pendingScriptId = "";
     // 新窗口请求的就地加载目标：事件回调里不导航（避免在回调内重入），
     // 记下目标由下一帧的轮询消费。
-    public string pendingWindowNav;
+    public string pendingWindowNav = "";
     public nint msgSink;
     public nint winSink;
     public bool ready;
     public bool initFailed;
-    public Gate readyGate;
-    public Gate evalGate;
-    public Gate cookieGate;
-    public string pendingInitUrl;
+    public Gate readyGate = new Gate();
+    public Gate evalGate = new Gate();
+    public Gate cookieGate = new Gate();
+    public string pendingInitUrl = "";
     // 引擎就绪前挂起的文档级注入脚本：core 未就绪时 AddDocScript 会被静默丢弃，
     // 先排队，待 AttachCore 时在首次导航前补注。
-    public List<string> pendingDocScripts;
+    public List<string> pendingDocScripts = new List<string>();
     // 引擎就绪前挂起的 Cookie 写入：core 未就绪时 Cookie 罐还没有
     // 实体可写，先排队，就绪时在首次导航之前落罐（登录态随首屏带过去）。
-    public List<PendingCookieItem> pendingCookies;
+    public List<PendingCookieItem> pendingCookies = new List<PendingCookieItem>();
     // 引擎就绪前挂起的 HTML 载荷：控制器是异步创建的，core 未就绪时
     // 直接 NavigateToString 会被静默丢掉（页面停在 about:blank，正文
     // 空白且不报任何错）。这里挂起到就绪回调里再导航。
-    public string pendingHtml;
-    public string pendingHtmlBase;
+    public string pendingHtml = "";
+    public string pendingHtmlBase = "";
     // 最近下发的位置/裁剪/可见性。put_Bounds 与 SetWindowRgn 每帧
     // 重复下发既浪费又会让网页闪烁，因此只在真的变化时才调用。
     public int fx;
@@ -92,7 +92,7 @@ public partial class WebView2 {
     public int fw;
     public int fh;
     public bool frameSet;
-    public string clipSpec;
+    public string clipSpec = "";
     public bool clipSet;
     public bool visible;
     public bool visibleSet;
@@ -268,7 +268,7 @@ public partial class WebView2 {
     }
 
     // 句柄 1..n 寻址静态视图列表；0、越界或已销毁返回 null。
-    public static WebView2 Get(int h) {
+    public static WebView2? Get(int h) {
         lock (WebView2.tableLock) {
             if (WebView2.views == null || h <= 0 || h > WebView2.views.Count) { return null; }
             return WebView2.views[h - 1];
@@ -278,7 +278,7 @@ public partial class WebView2 {
     // 销毁后从静态表摘除视图并唤醒所有等待门，释放托管对象图与响应上下文；
     // 槽位置 null 而非缩表，防止句柄号被立刻复用导致在途 COM 回调串台。
     public static void Remove(int h) {
-        WebView2 w = null;
+        WebView2? w = null;
         lock (WebView2.tableLock) {
             if (WebView2.views == null || h <= 0 || h > WebView2.views.Count) { return; }
             w = WebView2.views[h - 1];

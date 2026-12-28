@@ -57,7 +57,7 @@ internal static class Wk {
         nint data = Wk.Three(cls, "dataWithJSONObject:options:error:", obj, (nint)4, (nint)0);
         return data == 0 ? "" : Marshal.PtrToStringUtf8(Wk.Send(data, "bytes"), (int)Wk.Send(data, "length"));
     }
-    public static MacWebViewInstance View(nint wv) {
+    public static MacWebViewInstance? View(nint wv) {
         if (wv == (nint)0) { return null; }
         int h = 0;
         bool ok = false;
@@ -68,7 +68,7 @@ internal static class Wk {
         }
         return ok ? MacWebView.Get(h) : null;
     }
-    public static void Clip(MacWebViewInstance v, string spec) {
+    public static void Clip(MacWebViewInstance? v, string spec) {
         if (v == null) { return; }
         MacWebView.SetVisible(v.Handle, spec != "");
         if (spec == "" || spec == v.Clip) { return; }

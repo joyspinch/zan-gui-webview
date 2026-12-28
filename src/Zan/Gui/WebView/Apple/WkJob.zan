@@ -16,7 +16,7 @@ internal class WkJob {
     static nint descriptor;
     static nint stackClass;
     public int State;
-    public byte[] Bytes;
+    public byte[]? Bytes = null;
     public int X;
     public int Y;
     public int Width;
@@ -32,7 +32,7 @@ internal class WkJob {
     public int Version;
     public bool Success;
     bool finished;
-    Gate gate;
+    Gate? gate = null;
 
     public WkJob(int h, string kind, string arg = "", string extra = "") {
         Handle = h; Kind = kind; Arg = arg; Extra = extra;
@@ -42,10 +42,11 @@ internal class WkJob {
         job.Start();
     }
     public async bool Run(int timeoutMs) {
-        gate = new Gate();
-        if (!Dispatcher.Post(() => { this.Start(); })) { gate.Close(); return false; }
-        await gate.Wait(timeoutMs);
-        gate.Close();
+        Gate g = new Gate();
+        gate = g;
+        if (!Dispatcher.Post(() => { this.Start(); })) { g.Close(); return false; }
+        await g.Wait(timeoutMs);
+        g.Close();
         lock (this) {
             if (finished) { return Success; }
             finished = true;
@@ -59,15 +60,18 @@ internal class WkJob {
             Success = ok;
             finished = true;
         }
-        if (gate != null) { gate.Signal(); }
+        Gate? g = gate;
+        if (g != null) { g.Signal(); }
     }
-    static WkJob Take(int ticket) {
-        WkJob job = null;
+    static WkJob? Take(int ticket) {
+        WkJob? job = null;
         lock (WkJob.pendingLock) {
-            if (!WkJob.pending.TryGetValue(ticket, out job) || job == null) { return null; }
+            if (!WkJob.pending.ContainsKey(ticket)) { return null; }
+            job = WkJob.pending[ticket];
             WkJob.pending.Remove(ticket);
         }
-        MacWebViewInstance v = MacWebView.Get(job.Handle);
+        if (job == null) { return null; }
+        MacWebViewInstance? v = MacWebView.Get(job.Handle);
         if (v != null) {
             lock (WkJob.pendingLock) { v.Jobs.Remove(ticket); }
         }
@@ -83,13 +87,13 @@ internal class WkJob {
             v.Jobs.Clear();
         }
         for (int i = 0; i < tickets.Count; i = i + 1) {
-            WkJob job = WkJob.Take(tickets[i]);
+            WkJob? job = WkJob.Take(tickets[i]);
             if (job != null) { job.Finish(false); }
         }
     }
     public void Start() {
         lock (this) { if (finished) { return; } }
-        MacWebViewInstance v = MacWebView.Get(Handle);
+        MacWebViewInstance? v = MacWebView.Get(Handle);
         if (v == null) { Finish(false); return; }
         if (Kind == "ready") {
             Finish(v.WebView != 0 && Wk.Send(v.WebView, "navigationDelegate") == v.Delegate);
@@ -149,16 +153,16 @@ internal class WkJob {
     [UnmanagedCallersOnly]
     static void Pair(nint b, nint value, nint error) { WkJob.Return(b, value, error); }
     static void Return(nint b, nint value, nint error) {
-        WkJob job = WkJob.Take(Marshal.ReadInt32(b, 32));
+        WkJob? job = WkJob.Take(Marshal.ReadInt32(b, 32));
         if (job == null) { return; }
-        MacWebViewInstance v = MacWebView.Get(job.Handle);
+        MacWebViewInstance? v = MacWebView.Get(job.Handle);
         if (v == null) { job.Finish(false); return; }
-        WebView owner = v.Owner;
+        WebView? owner = v.Owner;
         bool ok = error == 0;
         if (job.Kind == "eval" || job.Kind == "evalEvent") {
             if (ok) { job.Result = Wk.Json(value); }
-            if (!ok && owner != null && owner.ScriptError != null) { owner.ScriptError(Wk.Read(error, "localizedDescription")); }
-            if (job.Kind == "evalEvent" && owner != null && owner.ScriptResult != null) { owner.ScriptResult(job.Result); }
+            if (!ok && owner != null && owner.ScriptError != null) { owner.ScriptError!(Wk.Read(error, "localizedDescription")); }
+            if (job.Kind == "evalEvent" && owner != null && owner.ScriptResult != null) { owner.ScriptResult!(job.Result); }
         } else if (job.IsData()) {
             ok = WkData.Complete(job, v, value);
         } else if (ok) { ok = WkPage.Complete(job, v, value); }

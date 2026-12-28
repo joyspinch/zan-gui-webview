@@ -27,7 +27,7 @@ public partial class WebViewBackend {
     // 页面 postMessage 的内容随后用 TakeMessage 逐条取。
     public static bool AddHandler(int h, string handlerName) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w != null && w.AddHandler(handlerName);
         #elif MACOS
         return MacWebView.AddHandler(h, handlerName);
@@ -43,7 +43,7 @@ public partial class WebViewBackend {
     // 撤掉 AddHandler 注册的消息通道；不支持时为空操作。
     public static void RemoveHandler(int h, string handlerName) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.RemoveHandler(handlerName); }
         #elif MACOS
         MacWebView.RemoveHandler(h, handlerName);
@@ -57,7 +57,7 @@ public partial class WebViewBackend {
     // 队列里最早的一条消息，格式 "<handler>\t<body>"；空队列为 ""。
     public static string TakeMessage(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w == null ? "" : w.TakeMessage();
         #elif MACOS
         return MacWebView.TakeMessage(h);
@@ -73,7 +73,7 @@ public partial class WebViewBackend {
     // 消息队列里还没取走的条数（不支持为 0）。
     public static int PendingMessages(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w == null ? 0 : w.PendingMessages();
         #elif MACOS
         return MacWebView.PendingMessages(h);
@@ -89,7 +89,7 @@ public partial class WebViewBackend {
     // 因队列满而被丢掉的消息数（宿主没及时取走）。
     public static int DroppedMessages(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w == null ? 0 : w.DroppedMessages();
         #elif MACOS
         return MacWebView.DroppedMessages(h);
@@ -106,7 +106,7 @@ public partial class WebViewBackend {
     // 文档解析完后跑（DOM 就绪），false 在文档开始前跑。
     public static bool AddScript(int h, string js, bool atEnd) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w != null && w.InjectScript(js, atEnd);
         #elif MACOS
         return MacWebView.AddScript(h, js, atEnd);
@@ -122,7 +122,7 @@ public partial class WebViewBackend {
     // 为当前页注入一段 CSS（每次导航后仍生效）。
     public static bool AddStyle(int h, string css) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w != null && w.InjectStyle(css);
         #elif MACOS
         return MacWebView.AddStyle(h, css);
@@ -138,7 +138,7 @@ public partial class WebViewBackend {
     // 撤掉全部注入脚本与样式；不支持时为空操作。
     public static void RemoveScripts(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.ClearScripts(); }
         #elif MACOS
         MacWebView.RemoveScripts(h);
@@ -152,7 +152,7 @@ public partial class WebViewBackend {
     // 不等待结果的 Native→JS 调用。
     public static void EvalAsync(int h, string js) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.EvalAsync(js); }
         return;
         #elif MACOS
@@ -172,7 +172,7 @@ public partial class WebViewBackend {
     // 清掉该视图数据仓的全部网站数据（Cookie、缓存、localStorage…）。
     public static void ClearData(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return; }
         if (w.ClearBrowsingData()) { return; }
         WebViewBackend.ClearCookies(h);
@@ -190,7 +190,7 @@ public partial class WebViewBackend {
     // 整页缩放，percent 为百分数（100 = 原大）。
     public static void SetZoom(int h, int percent) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.SetZoom(percent); }
         #elif MACOS
         MacWebView.SetZoom(h, percent);
@@ -204,12 +204,15 @@ public partial class WebViewBackend {
     // 为当前页打开 DevTools。
     public static void OpenDevTools(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.OpenDevTools(); }
         #elif MACOS
         // Public WebKit only exposes inspectability. Safari opens the inspector.
-        MacWebViewInstance v = MacWebView.Get(h);
-        if (v != null && (v.Owner == null || v.Owner.devToolsEnabled)) { MacWebView.SetDevToolsEnabled(h, true); }
+        MacWebViewInstance? v = MacWebView.Get(h);
+        if (v != null) {
+            WebView? o = v.Owner;
+            if (o == null || o.devToolsEnabled) { MacWebView.SetDevToolsEnabled(h, true); }
+        }
         #elif LINUX && !ANDROID && !OHOS
         LinuxWebView.OpenDevTools(h);
         #endif
@@ -218,7 +221,7 @@ public partial class WebViewBackend {
     // 设置是否允许开发者工具（F12、快捷键及检查元素）。
     public static void SetDevToolsEnabled(int h, bool enabled) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.SetDevToolsEnabled(enabled); }
         #elif MACOS
         MacWebView.SetDevToolsEnabled(h, enabled);
@@ -232,7 +235,7 @@ public partial class WebViewBackend {
     // 设置是否允许默认右键上下文菜单。
     public static void SetContextMenuEnabled(int h, bool enabled) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.SetContextMenuEnabled(enabled); }
         #elif MACOS
         MacWebView.SetContextMenuEnabled(h, enabled);
@@ -246,7 +249,7 @@ public partial class WebViewBackend {
     // 取走上一帧记下的新窗口就地加载目标（无则为 ""）。
     public static string DrainWindowNav(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         return w == null ? "" : w.DrainWindowNav();
         #else
         return "";
@@ -256,7 +259,7 @@ public partial class WebViewBackend {
     // 设置底层原生网络响应监听器（URL、HTTP状态码、正文字符串）。
     public static void SetResourceResponseHandler(int h, Action<string, int, string> handler) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) {
             w.onResourceResponse = handler;
         }

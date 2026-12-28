@@ -30,7 +30,7 @@ public partial class WebViewBackend {
     // 销毁视图并释放原生资源；无效句柄被忽略。
     public static void Destroy(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) {
             w.Dispose();
             WebView2.Remove(h);
@@ -62,7 +62,7 @@ public partial class WebViewBackend {
     // 显示或隐藏原生视图；无效句柄被忽略。
     public static void SetVisible(int h, bool visible) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.SetVisible(visible); }
         #elif MACOS
         MacWebView.SetVisible(h, visible);
@@ -93,7 +93,7 @@ public partial class WebViewBackend {
     // 映射虚拟域名到本地虚拟资产目录（像 Tauri 一样通过 https://app.local/* 访问，无需开放任何 TCP 端口）。
     public static bool SetVirtualHostNameToFolderMapping(int h, string hostName, string folderPath) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { return w.SetVirtualHostNameToFolderMapping(hostName, folderPath); }
         return false;
         #else
@@ -104,7 +104,7 @@ public partial class WebViewBackend {
     // 导航到 URL；无效句柄被忽略。
     public static void Navigate(int h, string url) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.Navigate(url); }
         #elif MACOS
         MacWebView.Navigate(h, url);
@@ -118,7 +118,7 @@ public partial class WebViewBackend {
     // 以 `baseUrl` 解析相对地址加载一段 HTML；无效句柄被忽略。
     public static void LoadHtml(int h, string html, string baseUrl) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.LoadHtml(html, baseUrl); }
         #elif MACOS
         MacWebView.LoadHtml(h, html, baseUrl);
@@ -132,7 +132,7 @@ public partial class WebViewBackend {
     // 后退一页；无效句柄被忽略。
     public static void Back(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.Back(); }
         #elif MACOS
         MacWebView.Back(h);
@@ -146,7 +146,7 @@ public partial class WebViewBackend {
     // 前进一页；无效句柄被忽略。
     public static void Forward(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.Forward(); }
         #elif MACOS
         MacWebView.Forward(h);
@@ -160,7 +160,7 @@ public partial class WebViewBackend {
     // 重新加载当前页；无效句柄被忽略。
     public static void Reload(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.Reload(); }
         #elif MACOS
         MacWebView.Reload(h);
@@ -174,7 +174,7 @@ public partial class WebViewBackend {
     // 停止当前加载；无效句柄被忽略。
     public static void Stop(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.StopLoading(); }
         #elif MACOS
         MacWebView.Stop(h);
@@ -188,7 +188,7 @@ public partial class WebViewBackend {
     // 能否后退（无历史/无效句柄/无引擎为 false）。
     public static bool CanGoBack(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return false; }
         return w.CanGoBack();
         #elif MACOS
@@ -205,7 +205,7 @@ public partial class WebViewBackend {
     // 能否前进（无历史/无效句柄/无引擎为 false）。
     public static bool CanGoForward(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return false; }
         return w.CanGoForward();
         #elif MACOS
@@ -222,7 +222,7 @@ public partial class WebViewBackend {
     // 是否正在加载（无效句柄/无引擎为 false）。
     public static bool IsLoading(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return false; }
         return w.IsLoading();
         #elif MACOS
@@ -240,7 +240,7 @@ public partial class WebViewBackend {
     // 以判断 URL 和标题何时可能已变化。无引擎平台恒为 0。
     public static int NavSeq(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return 0; }
         return w.NavSeq();
         #elif MACOS
@@ -257,7 +257,7 @@ public partial class WebViewBackend {
     // 最近一次导航完成的 HTTP 状态码；无导航或无引擎时为 0。
     public static int LastStatus(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return 0; }
         return w.LastStatus();
         #elif MACOS
@@ -274,7 +274,7 @@ public partial class WebViewBackend {
     // 当前 URL（无页面/无效句柄/无引擎为 ""）。
     public static string GetUrl(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         return w.GetUrl();
         #elif MACOS
@@ -291,7 +291,7 @@ public partial class WebViewBackend {
     // 当前页面标题（无页面/无效句柄/无引擎为 ""）。
     public static string GetTitle(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         return w.GetTitle();
         #elif MACOS
@@ -308,7 +308,7 @@ public partial class WebViewBackend {
     // 最近一次导航请求的 URL（导航开始时记录；无/无效句柄为 ""）。
     public static string LastRequest(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         return w.LastRequest();
         #elif MACOS
@@ -326,7 +326,7 @@ public partial class WebViewBackend {
     // 如需异步等待计算结果，请优先使用 <see cref="EvalWithResultAsync"/>。失败或无引擎返回 ""。
     public static string Eval(int h, string js) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         return w.Eval(js);
         #elif MACOS
@@ -341,7 +341,7 @@ public partial class WebViewBackend {
     // 异步执行 JS 并等待其返回值（协程挂起，零消息泵，不阻塞 GUI 线程）。
     public static async string EvalWithResultAsync(int h, string js, int timeoutMs = 5000) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         string res = await w.EvalWithResultAsync(js, timeoutMs);
         return res;
@@ -360,7 +360,7 @@ public partial class WebViewBackend {
     public static async bool EnsureReadyAsync(int h, int timeoutMs = 15000) {
         if (h <= 0) { return false; }
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return false; }
         bool ok = await w.EnsureReadyAsync(timeoutMs);
         return ok;
@@ -380,7 +380,7 @@ public partial class WebViewBackend {
     // 取 `url` 匹配域名的 Cookie（"name=value; ..." 形式；无/失败为 ""）。
     public static string GetCookies(int h, string url) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         return w.GetCookies(url);
         #elif MACOS
@@ -395,7 +395,7 @@ public partial class WebViewBackend {
     // 异步获取 `url` 匹配域名的 Cookie（协程挂起，零消息泵，不阻塞 GUI 线程）。
     public static async string GetCookiesAsync(int h, string url, int timeoutMs = 5000) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         string res = await w.GetCookiesAsync(url, timeoutMs);
         return res;
@@ -413,7 +413,7 @@ public partial class WebViewBackend {
     // 异步获取强类型 Cookie 实体列表（零中间字符串，原生包含完整 Name/Value/Domain/Path）。
     public static async List<WebCookie> GetCookieListAsync(int h, string url, int timeoutMs = 5000) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return new List<WebCookie>(); }
         List<WebCookie> res = await w.GetCookieListAsync(url, timeoutMs);
         return res;
@@ -466,7 +466,7 @@ public partial class WebViewBackend {
     // 异步获取 `url` 匹配域名的 Cookie 详情（name\tvalue\tdomain\tpath\n）。
     public static async string GetCookieDetailsAsync(int h, string url, int timeoutMs = 5000) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w == null) { return ""; }
         string res = await w.GetCookieDetailsAsync(url, timeoutMs);
         return res;
@@ -483,7 +483,7 @@ public partial class WebViewBackend {
     public static void SetCookie(int h, string url, string cookieName,
                           string cookieValue) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.SetCookie(url, cookieName, cookieValue); }
         #elif MACOS
         MacWebView.SetCookie(h, url, cookieName, cookieValue);
@@ -497,7 +497,7 @@ public partial class WebViewBackend {
     // 清掉该视图数据仓的全部 Cookie；无效句柄被忽略。
     public static void ClearCookies(int h) {
         #if WINDOWS
-        WebView2 w = WebView2.Get(h);
+        WebView2? w = WebView2.Get(h);
         if (w != null) { w.ClearCookies(); }
         #elif MACOS
         MacWebView.ClearCookies(h);

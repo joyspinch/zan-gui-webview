@@ -100,7 +100,7 @@ internal static class WkPage {
         return true;
     }
     public static bool Navigate(int h, string url, string method, string body, Dict<string, string> headers) {
-        MacWebViewInstance v = MacWebView.Get(h);
+        MacWebViewInstance? v = MacWebView.Get(h);
         nint u = Wk.Url(url);
         if (v == null || u == 0 || v.Writing != 0) { return false; }
         string scheme = Wk.Read(u, "scheme");

@@ -19,7 +19,7 @@ internal class WkDownload {
         WkDelegate.Add("downloadDidFinish:", NativeMemory.FunctionPointer(WkDownload.Finished), "v@:@");
         WkDelegate.Add("download:didFailWithError:resumeData:", NativeMemory.FunctionPointer(WkDownload.Failed), "v@:@@@");
     }
-    public static void Track(MacWebViewInstance v, nint dl) {
+    public static void Track(MacWebViewInstance? v, nint dl) {
         if (dl == 0 || v == null) { return; }
         WkDownload d = new WkDownload();
         d.Native = Wk.Send(dl, "retain");
@@ -36,7 +36,7 @@ internal class WkDownload {
         Wk.Send(v.ResumeData, "release"); v.ResumeData = 0;
     }
     public static void Progress(MacWebViewInstance v) {
-        WebView w = v.Owner;
+        WebView? w = v.Owner;
         if (w == null || w.DownloadProgress == null) { return; }
         for (int i = 0; i < v.Downloads.Count; i = i + 1) {
             WkDownload d = v.Downloads[i];
@@ -44,7 +44,7 @@ internal class WkDownload {
             long received = (long)Wk.Send(p, "completedUnitCount");
             if (d.Path != "" && received != d.Received) {
                 d.Received = received;
-                w.DownloadProgress(d.Path, received, (long)Wk.Send(p, "totalUnitCount"));
+                w.DownloadProgress!(d.Path, received, (long)Wk.Send(p, "totalUnitCount"));
                 if (v.WebView == 0 || w.DownloadProgress == null) { return; }
             }
         }
@@ -53,11 +53,12 @@ internal class WkDownload {
     static void Became(nint self, nint cmd, nint wv, nint nav, nint dl) { WkDownload.Track(Wk.View(wv), dl); }
     [UnmanagedCallersOnly]
     static void Destination(nint self, nint cmd, nint dl, nint response, nint name, nint b) {
-        MacWebViewInstance v = WkDelegate.Lookup(self);
+        MacWebViewInstance? v = WkDelegate.Lookup(self);
         nint url = 0;
         try {
-            if (v == null || v.Owner == null) { return; }
-            WebView w = v.Owner;
+            if (v == null) { return; }
+            WebView? w = v.Owner;
+            if (w == null) { return; }
             string file = Wk.Read(name, "lastPathComponent");
             if (file == "" || file == "." || file == ".." || file.IndexOf("/") >= 0 || file.IndexOf("\\") >= 0) { return; }
             for (int ci = 0; ci < file.Length; ci = ci + 1) {
@@ -65,7 +66,7 @@ internal class WkDownload {
                 if (ch < 32 || ch == 127) { return; }
             }
             string path = "";
-            if (w.DownloadRequested != null) { path = w.DownloadRequested(Wk.Read(Wk.Send(response, "URL"), "absoluteString"), file); }
+            if (w.DownloadRequested != null) { path = w.DownloadRequested!(Wk.Read(Wk.Send(response, "URL"), "absoluteString"), file); }
             else if (w.Options.DownloadFolder.StartsWith("/")) { path = w.Options.DownloadFolder + "/" + file; }
             if (path == null || !path.StartsWith("/") || v.WebView == 0) { return; }
             foreach (WkDownload d in v.Downloads) {
@@ -90,20 +91,20 @@ internal class WkDownload {
     }
     [UnmanagedCallersOnly]
     static void Finished(nint self, nint cmd, nint dl) {
-        MacWebViewInstance v = WkDelegate.Lookup(self);
+        MacWebViewInstance? v = WkDelegate.Lookup(self);
         if (v == null) { return; }
         string file = WkDownload.Drop(v, dl);
-        WebView w = v.Owner;
-        if (w != null && w.DownloadCompleted != null) { w.DownloadCompleted(file); }
+        WebView? w = v.Owner;
+        if (w != null && w.DownloadCompleted != null) { w.DownloadCompleted!(file); }
     }
     [UnmanagedCallersOnly]
     static void Failed(nint self, nint cmd, nint dl, nint error, nint data) {
-        MacWebViewInstance v = WkDelegate.Lookup(self);
+        MacWebViewInstance? v = WkDelegate.Lookup(self);
         if (v == null) { return; }
         string file = WkDownload.Drop(v, dl);
         Wk.Send(v.ResumeData, "release"); v.ResumeData = Wk.Send(data, "retain");
-        WebView w = v.Owner;
-        if (w != null && w.DownloadFailed != null) { w.DownloadFailed(file, Wk.Read(error, "localizedDescription")); }
+        WebView? w = v.Owner;
+        if (w != null && w.DownloadFailed != null) { w.DownloadFailed!(file, Wk.Read(error, "localizedDescription")); }
     }
 }
 #endif

@@ -21,7 +21,7 @@ public class WebViewTools {
     // Feature checks are deliberately made against the actual instance at runtime.
     public bool Supports(string feature) {
         #if MACOS
-        MacWebViewInstance v = MacWebView.Get(Handle());
+        MacWebViewInstance? v = MacWebView.Get(Handle());
         if (v == null) { return false; }
         if (feature == "cookies") { return v.CookieStore != 0; }
         if (feature == "persistentProfiles") { return Wk.Has(Wk.Class("WKWebsiteDataStore"), "dataStoreForIdentifier:"); }
@@ -55,7 +55,7 @@ public class WebViewTools {
         return false;
         #endif
     }
-    public async byte[] CaptureAsync(int x = 0, int y = 0, int width = 0, int height = 0, int timeoutMs = 15000) {
+    public async byte[]? CaptureAsync(int x = 0, int y = 0, int width = 0, int height = 0, int timeoutMs = 15000) {
         #if MACOS
         if (Handle() == 0 || x < 0 || y < 0 || width < 0 || height < 0 || ((width == 0) != (height == 0))) { return null; }
         WkJob j = new WkJob(Handle(), "snapshotPage");
@@ -82,7 +82,7 @@ public class WebViewTools {
     public bool LoadFile(string path, string folder) {
         #if MACOS
         if (Handle() == 0 || !path.StartsWith("/") || !folder.StartsWith("/")) { return false; }
-        MacWebViewInstance inst = MacWebView.Get(Handle());
+        MacWebViewInstance? inst = MacWebView.Get(Handle());
         if (inst == null) { return false; }
         return Wk.Two(inst.WebView, "loadFileURL:allowingReadAccessToURL:", Wk.FileUrl(path), Wk.FileUrl(folder)) != 0;
         #else
@@ -101,7 +101,7 @@ public class WebViewTools {
     public bool SetMediaSuspended(bool suspended) {
         #if MACOS
         if (Handle() == 0) { return false; }
-        MacWebViewInstance inst = MacWebView.Get(Handle());
+        MacWebViewInstance? inst = MacWebView.Get(Handle());
         if (inst == null) { return false; }
         nint wv = inst.WebView;
         if (!Wk.Has(wv, "setAllMediaPlaybackSuspended:completionHandler:")) { return false; }
@@ -114,7 +114,7 @@ public class WebViewTools {
     public bool PauseMedia() {
         #if MACOS
         if (Handle() == 0) { return false; }
-        MacWebViewInstance inst = MacWebView.Get(Handle());
+        MacWebViewInstance? inst = MacWebView.Get(Handle());
         if (inst == null) { return false; }
         nint wv = inst.WebView;
         if (!Wk.Has(wv, "pauseAllMediaPlaybackWithCompletionHandler:")) { return false; }
@@ -127,7 +127,7 @@ public class WebViewTools {
     public bool Print() {
         #if MACOS
         if (Handle() == 0) { return false; }
-        MacWebViewInstance inst = MacWebView.Get(Handle());
+        MacWebViewInstance? inst = MacWebView.Get(Handle());
         if (inst == null) { return false; }
         nint wv = inst.WebView;
         if (!Wk.Has(wv, "printOperationWithPrintInfo:")) { return false; }
@@ -140,7 +140,7 @@ public class WebViewTools {
     public bool SetMagnification(double factor) {
         #if MACOS
         if (Handle() == 0 || factor < 0.25 || factor > 5.0) { return false; }
-        MacWebViewInstance inst = MacWebView.Get(Handle());
+        MacWebViewInstance? inst = MacWebView.Get(Handle());
         if (inst == null) { return false; }
         NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, Wk.Sel("setMagnification:"), factor);
         return true;
@@ -151,7 +151,7 @@ public class WebViewTools {
     public string GetUserAgent() {
         #if MACOS
         if (Handle() != 0) {
-            MacWebViewInstance inst = MacWebView.Get(Handle());
+            MacWebViewInstance? inst = MacWebView.Get(Handle());
             if (inst != null) { return Wk.Read(inst.WebView, "customUserAgent"); }
         }
         #endif
@@ -162,7 +162,7 @@ public class WebViewTools {
         if (view == null) { return false; }
         view.Options.UserAgent = ua;
         if (Handle() != 0) {
-            MacWebViewInstance inst = MacWebView.Get(Handle());
+            MacWebViewInstance? inst = MacWebView.Get(Handle());
             if (inst != null) { Wk.One(inst.WebView, "setCustomUserAgent:", ua == "" ? (nint)0 : Wk.Str(ua)); }
         }
         return true;
@@ -224,7 +224,7 @@ public class WebViewTools {
         return false;
         #endif
     }
-    public async List<string> GetWebsiteDataRecordsAsync(int timeoutMs = 15000) {
+    public async List<string>? GetWebsiteDataRecordsAsync(int timeoutMs = 15000) {
         #if MACOS
         if (Handle() == 0) { return null; }
         WkJob j = new WkJob(Handle(), "records");
@@ -234,7 +234,7 @@ public class WebViewTools {
         return null;
         #endif
     }
-    public async List<string> GetProfilesAsync(int timeoutMs = 15000) {
+    public async List<string>? GetProfilesAsync(int timeoutMs = 15000) {
         #if MACOS
         if (Handle() == 0) { return null; }
         WkJob j = new WkJob(Handle(), "profiles");
@@ -289,7 +289,7 @@ public class WebViewTools {
         #if MACOS
         if (view == null || view.ScriptRequest == null || channel == null || channel == "" || ReplyChannels.Contains(channel)) { return false; }
         if (Handle() != 0) {
-            MacWebViewInstance inst = MacWebView.Get(Handle());
+            MacWebViewInstance? inst = MacWebView.Get(Handle());
             if (inst == null || inst.HandlerNames.Contains(channel) || !Wk.Has(inst.UserContent, "addScriptMessageHandlerWithReply:contentWorld:name:")) { return false; }
         } else if (view.pendingHandlers.Contains(channel)) { return false; }
         ReplyChannels.Add(channel);
@@ -382,7 +382,7 @@ public class WebViewTools {
     public bool SetBackgroundColor(int red, int green, int blue) {
         #if MACOS
         if (Handle() == 0 || red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) { return false; }
-        MacWebViewInstance inst = MacWebView.Get(Handle());
+        MacWebViewInstance? inst = MacWebView.Get(Handle());
         if (inst == null) { return false; }
         nint wv = inst.WebView;
         if (!Wk.Has(wv, "setUnderPageBackgroundColor:")) { return false; }

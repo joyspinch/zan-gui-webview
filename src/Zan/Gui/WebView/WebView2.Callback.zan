@@ -23,7 +23,7 @@ public partial class WebView2 {
     // Environment 创建完成回调（COM）：成功则保留 env 引用，
     // 并立刻发起 Controller 的异步创建（无需消息泵轮询等待）。
     public static int OnEnvironment(nint self, int hr, nint result) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed || w.host == 0) { return 0; }
         if (Com.Ok(hr) && result != 0) {
             w.env = Com.Keep(result);
@@ -43,7 +43,7 @@ public partial class WebView2 {
     // Controller 创建完成回调（COM）：成功则保留 ctrl 并取 core，
     // 自动挂载事件与设置，唤醒等待方，零阻塞完成就绪。
     public static int OnController(nint self, int hr, nint result) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) {
             // 视图已在异步创建完成前销毁：主动 Close 孤儿控制器，避免泄漏底层浏览器子窗口。
             if (Com.Ok(hr) && result != 0) {
@@ -70,7 +70,7 @@ public partial class WebView2 {
     // 导航开始回调（COM）：记录目标 URL 到 lastRequest，置 loading
     // （完成时由 OnNavigationCompleted 解除）。
     public static int OnNavigationStarting(nint self, nint sender, nint args) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (args != 0) {
             w.lastRequest = Com.GetString(args, WebView2.SlotArgsUri());
@@ -82,7 +82,7 @@ public partial class WebView2 {
     // 导航完成回调（COM）：记录近似 HTTP 状态（成功 200，失败
     // 400+WebView2 错误枚举）、URL/标题，navSeq 自增解除 loading。
     public static int OnNavigationCompleted(nint self, nint sender, nint args) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (args != 0) {
             int ok = Com.GetInt(args, WebView2.SlotIsSuccess());
@@ -105,7 +105,7 @@ public partial class WebView2 {
     // SPA 导航无需完整加载即可改变 URL；此回调保持 Url()
     // 的真实性。
     public static int OnSourceChanged(nint self, nint sender, nint args) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (sender != 0) {
             w.url = Com.GetString(sender, WebView2.SlotGetSource());
@@ -117,7 +117,7 @@ public partial class WebView2 {
     // 页面消息回调（COM）：window.chrome.webview.postMessage 的正文
     // （shim 已带 "通道名\t正文" 前缀）进有界队列，宿主逐帧取走。
     public static int OnWebMessageReceived(nint self, nint sender, nint args) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (args != 0) {
             string line = Com.GetString(args, WebView2.SlotTryGetWebMessage());
@@ -130,7 +130,7 @@ public partial class WebView2 {
     // 就地加载目标地址，不弹原生窗口。回调里只记目标，导航由下一帧的
     // 轮询消费（避免在事件回调内重入导航）。
     public static int OnNewWindowRequested(nint self, nint sender, nint args) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (args != 0) {
             string uri = Com.GetString(args, WebView2.SlotNewWinUri());
@@ -191,7 +191,7 @@ public partial class WebView2 {
 
     // 网络响应到达回调（COM）：当 HTTP 请求完成时由内核直接触发
     public static int OnWebResourceResponseReceived(nint self, nint sender, nint args) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed || w.onResourceResponse == null || args == 0) { return 0; }
         nint req = Com.Get(args, 3);
         if (req == 0) { return 0; }
@@ -241,7 +241,7 @@ public partial class WebView2 {
     // 读取响应流完成回调（COM）：从 IStream 提取正文并派发给宿主
     public static int OnGetContentCompleted(nint self, int hr, nint stream) {
         int ctxId = ComVtbl.State(self);
-        WvResponseContext ctx = null;
+        WvResponseContext? ctx = null;
         lock (WebView2.tableLock) {
             if (WebView2.respContexts != null) {
                 for (int i = 0; i < WebView2.respContexts.Count; i = i + 1) {
@@ -279,7 +279,7 @@ public partial class WebView2 {
             }
         }
 
-        WebView2 w = WebView2.Get(ctx.handle);
+        WebView2? w = WebView2.Get(ctx.handle);
         if (w != null && !w.disposed) {
             w.DispatchResourceResponse(ctx.url, ctx.status, body);
         }
@@ -287,8 +287,9 @@ public partial class WebView2 {
     }
 
     public void DispatchResourceResponse(string url, int status, string body) {
-        if (this.onResourceResponse != null) {
-            this.onResourceResponse(url, status, body);
+        Action<string, int, string>? cb = this.onResourceResponse;
+        if (cb != null) {
+            cb(url, status, body);
         }
     }
 
@@ -311,7 +312,7 @@ public partial class WebView2 {
     // （Remove 用），唤醒 gate。id 串归引擎所有、回调返回后失效，只读
     // 不释放——按 CoTaskMemFree 释放会触发堆损坏（实测）。
     public static int OnDocScriptAdded(nint self, int hr, nint id) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (Com.Ok(hr) && id != 0) {
             string sid = Wide.Read(id);
@@ -326,7 +327,7 @@ public partial class WebView2 {
     // Eval 完成回调（COM）：成功则记下 JSON 结果，唤醒 Eval 的 gate。
     // 结果串归引擎所有（见 OnDocScriptAdded 注），不能释放。
     public static int OnScriptCompleted(nint self, int hr, nint json) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (Com.Ok(hr) && json != 0) { w.evalResult = Wide.Read(json); }
         w.evalGate.Signal();
@@ -337,7 +338,7 @@ public partial class WebView2 {
     // 再派生字符串视图，避免 3 次重复 COM 调用与 O(N²) 串拼接。
     // list 归引擎所有，不得 Release（过释放会让后续 COM 调用在 STA 里挂死，实测）。
     public static int OnCookiesCompleted(nint self, int hr, nint list) {
-        WebView2 w = WebView2.Get(ComVtbl.State(self));
+        WebView2? w = WebView2.Get(ComVtbl.State(self));
         if (w == null || w.disposed) { return 0; }
         if (Com.Ok(hr) && list != 0) {
             List<WebCookie> cookies = WebView2.ExtractCookies(list);

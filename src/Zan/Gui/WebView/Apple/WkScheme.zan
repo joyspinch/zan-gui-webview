@@ -15,8 +15,8 @@ internal class WkScheme {
     static Dict<nint, WkScheme> active = new Dict<nint, WkScheme>();
     nint task;
     int handle;
-    string path;
-    byte[] bytes;
+    string path = "";
+    byte[]? bytes = null;
     public static bool Install(nint cfg, WebViewOptions opts) {
         if (!Wk.Has(cfg, "setURLSchemeHandler:forURLScheme:") || !opts.ValidScheme() || !opts.LocalFolder.StartsWith("/")) { return false; }
         nint name = Wk.Str(opts.LocalScheme);
@@ -46,7 +46,7 @@ internal class WkScheme {
     }
     [UnmanagedCallersOnly]
     public static void Start(nint self, nint cmd, nint wv, nint task) {
-        MacWebViewInstance v = Wk.View(wv);
+        MacWebViewInstance? v = Wk.View(wv);
         if (v == null || v.LocalFolder == "") { WkScheme.Fail(task); return; }
         nint url = Wk.Send(Wk.Send(task, "request"), "URL");
         string suffix = Wk.Read(url, "path");
@@ -59,7 +59,7 @@ internal class WkScheme {
         load.task = task; load.handle = v.Handle; load.path = file;
         lock (WkScheme.activeLock) { WkScheme.active[task] = load; }
         TaskScheduler.RunSafe(() => {
-            byte[] data = null;
+            byte[]? data = null;
             try {
                 long sz = File.GetSize64(file);
                 if (sz >= 0L && sz <= WkScheme.MaxAssetBytes) {
@@ -67,9 +67,9 @@ internal class WkScheme {
                 }
             } catch (Exception) { data = null; }
             Dispatcher.Post(() => {
-                WkScheme cur = null;
+                WkScheme? cur = null;
                 lock (WkScheme.activeLock) {
-                    WkScheme.active.TryGetValue(task, out cur);
+                    if (WkScheme.active.ContainsKey(task)) { cur = WkScheme.active[task]; }
                 }
                 if (cur != null) {
                     cur.bytes = data;
@@ -79,15 +79,13 @@ internal class WkScheme {
         });
     }
     bool Active() {
-        WkScheme cur = null;
         lock (WkScheme.activeLock) {
-            return WkScheme.active.TryGetValue(task, out cur) && cur == this;
+            return WkScheme.active.ContainsKey(task) && WkScheme.active[task] == this;
         }
     }
     bool TakeIfActive() {
-        WkScheme cur = null;
         lock (WkScheme.activeLock) {
-            if (WkScheme.active.TryGetValue(task, out cur) && cur == this) {
+            if (WkScheme.active.ContainsKey(task) && WkScheme.active[task] == this) {
                 WkScheme.active.Remove(task);
                 return true;
             }
@@ -97,14 +95,15 @@ internal class WkScheme {
     void Deliver() {
         if (!Active()) { return; }
         if (MacWebView.Get(handle) == null) { TakeIfActive(); return; }
-        if (bytes == null) { if (TakeIfActive()) { WkScheme.Fail(task); } return; }
+        byte[]? buf = bytes;
+        if (buf == null) { if (TakeIfActive()) { WkScheme.Fail(task); } return; }
         nint url = Wk.Send(Wk.Send(task, "request"), "URL");
         nint response = NativeMemory.InvokeWithCC<nint>("c", MacWebView.fnObjcMsgSend, Wk.Send(Wk.Class("NSURLResponse"), "alloc"),
-            Wk.Sel("initWithURL:MIMEType:expectedContentLength:textEncodingName:"), url, Wk.Str(WkScheme.Mime(path)), (long)bytes.Length, (nint)0);
+            Wk.Sel("initWithURL:MIMEType:expectedContentLength:textEncodingName:"), url, Wk.Str(WkScheme.Mime(path)), (long)buf.Length, (nint)0);
         Wk.One(task, "didReceiveResponse:", response);
         Wk.Send(response, "release");
         if (!Active()) { return; }
-        Wk.One(task, "didReceiveData:", Wk.Two(Wk.Class("NSData"), "dataWithBytes:length:", (nint)bytes, (nint)bytes.Length));
+        Wk.One(task, "didReceiveData:", Wk.Two(Wk.Class("NSData"), "dataWithBytes:length:", (nint)buf, (nint)buf.Length));
         if (TakeIfActive()) { Wk.Send(task, "didFinish"); }
     }
     public static void Cancel(int handle) {
