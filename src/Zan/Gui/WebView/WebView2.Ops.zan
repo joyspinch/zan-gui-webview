@@ -73,12 +73,7 @@ public partial class WebView2 {
             return;
         }
         clipSet = false;
-        #if WINDOWS
-        if (!Zan.Gui.Backend.Win32Shell.SetEmbeddedClip(host, fx, fy, fw, fh, spec)) {
-            this.SetVisible(false);
-            return;
-        }
-        #endif
+
         clipSpec = spec;
         clipSet = true;
         this.SetVisible(true);

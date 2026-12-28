@@ -1,13 +1,11 @@
 name = "Zan.Gui.WebView"
 namespace_root = "Zan.Gui.WebView"
-version = "1.0.0"
-description = "System WebView browser component (Windows WebView2, macOS WKWebView, Linux WebKitGTK, Android WebView) for Zan.Gui"
+version = "2.0.0"
+description = "System WebView NativeEmbed component (Windows WebView2, macOS WKWebView, Linux WebKitGTK, Android WebView) for Zan.Gui v2"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 catalog = "Zan.Gui.WebView"
 capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
-Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
-Zan.Gui.Browser = { version = "^1.0.0", source = "github:joyspinch/zan-gui-browser#main" }
-Zan.Gui.Markup = { version = "^1.0.0", source = "github:joyspinch/zan-gui-markup#main" }
+Zan.Gui = { version = "^2.0.0", source = "github:joyspinch/zan-gui#main" }

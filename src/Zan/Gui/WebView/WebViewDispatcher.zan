@@ -1,0 +1,40 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace Zan.Gui.WebView;
+
+// 轻量主线程任务投递队列（替代 v1 Zan.Gui.Dispatcher）：
+// 支持宿主挂载自定义 PostHook（例如投递到 Zan.Gui v2 主循环），
+// 默认入队并在 WebView.Poll() 时在主线程安全排空，无宿主钩子时确保零丢弃。
+public static class Dispatcher {
+    private static string qLock = "Zan.Gui.WebView.Dispatcher.qLock";
+    private static List<Action> queue = new List<Action>();
+    public static Func<Action, bool>? PostHook = null;
+
+    public static bool Post(Action? action) {
+        if (action == null) { return false; }
+        Func<Action, bool>? hook = Dispatcher.PostHook;
+        if (hook != null) {
+            return hook(action);
+        }
+        lock (Dispatcher.qLock) {
+            Dispatcher.queue.Add(action);
+        }
+        return true;
+    }
+
+    public static int Drain() {
+        List<Action>? batch = null;
+        lock (Dispatcher.qLock) {
+            if (Dispatcher.queue.Count == 0) { return 0; }
+            batch = Dispatcher.queue;
+            Dispatcher.queue = new List<Action>();
+        }
+        if (batch == null) { return 0; }
+        for (int i = 0; i < batch.Count; i = i + 1) {
+            batch[i]();
+        }
+        return batch.Count;
+    }
+}

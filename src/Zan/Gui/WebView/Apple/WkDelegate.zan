@@ -183,16 +183,16 @@ internal static class WkDelegate {
         bool download = !Wk.Bool(response, "canShowMIMEType") && Wk.Class("WKDownload") != 0;
         WkDelegate.Decide(block, download ? (nint)2 : (nint)1);
     }
-    public static void Poll(WebView w, App app) {
+    public static bool Poll(WebView w) {
         MacWebViewInstance v = MacWebView.Get(w.handle);
-        if (v == null) { return; }
+        if (v == null) { return false; }
         WkDownload.Progress(v);
-        if (w.handle != v.Handle) { return; }
-        if (v.Events.Count == 0) { return; }
+        if (w.handle != v.Handle) { return false; }
+        if (v.Events.Count == 0) { return false; }
         List<WkEvent> events = v.Events;
         v.Events = new List<WkEvent>();
         foreach (WkEvent e in events) {
-            if (w.handle != v.Handle || (w.nativeEntry != null && !w.nativeEntry.IsCurrent(app))) { return; }
+            if (w.handle != v.Handle) { return true; }
             string k = e.Kind;
             if (k == "message" && w.MessageReceived != null) {
                 int tab = e.Text.IndexOf("\t");
@@ -203,10 +203,10 @@ internal static class WkDelegate {
                     if (nl >= 0) { v.OnResourceResponse(e.Text.Substring(0, nl), e.Status, e.Text.Substring(nl + 1)); }
                 }
             } else if (k == "URL" && w.CurrentUrl() != e.Text) {
-                w.url.Set(e.Text);
+                w.SetUrlInternal(e.Text);
                 if (w.handle == v.Handle) { w.UrlChanged.Raise(); }
             } else if (k == "title" && w.CurrentTitle() != e.Text) {
-                w.title.Set(e.Text);
+                w.SetTitleInternal(e.Text);
                 if (w.handle == v.Handle) { w.TitleChanged.Raise(); }
             } else if (k == "start") { v.LastRequestUrl = e.Text; w.LastError = ""; w.NavStart.Raise(); }
             else if (k == "redirect") { v.LastRequestUrl = e.Text; w.NavRedirected.Raise(); }
@@ -226,11 +226,11 @@ internal static class WkDelegate {
                 if (w.handle == v.Handle) { w.HistoryChanged.Raise(); }
             } else if (k == "fullscreenState") {
                 w.Tools.FullscreenState = e.Status; w.FullscreenChanged.Raise();
-                if (w.handle != v.Handle) { return; }
+                if (w.handle != v.Handle) { return true; }
                 if (e.Status == 2) { w.EnterFullscreen.Raise(); } else if (e.Status == 0) { w.ExitFullscreen.Raise(); }
             }
         }
-        if (app != null) { app.RequestRedraw(); }
+        return true;
     }
 }
 #endif

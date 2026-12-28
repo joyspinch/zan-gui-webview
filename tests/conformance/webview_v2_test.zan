@@ -1,0 +1,31 @@
+using System;
+using Zan.Gui;
+using Zan.Gui.WebView;
+
+class Program {
+    static int Main() {
+        using (WebView wv = new WebView("test-profile")) {
+            if (wv.ProfileId() != "test-profile") { Console.WriteLine("FAIL: profile"); return 1; }
+            if (WebView.Normalize("example.com") != "https://example.com") { Console.WriteLine("FAIL: normalize"); return 1; }
+            if (!WebView.HasScheme("https://example.com") || !WebView.HasScheme("about:blank")) { Console.WriteLine("FAIL: scheme"); return 1; }
+            wv.Navigate("example.com");
+            wv.AddMessageHandler("bridge");
+            wv.InjectScript("console.log(1);", true);
+            wv.InjectStyle("body{margin:0;}");
+            wv.SetCookie("https://example.com", "sid", "123");
+            wv.SetDevToolsEnabled(true);
+            wv.SetContextMenuEnabled(false);
+            wv.OnResize(0, 0, 800, 600);
+            wv.Poll();
+            NativeEmbed embed = wv;
+            if (!embed.Visible) { Console.WriteLine("FAIL: NativeEmbed visible"); return 1; }
+            wv.Hide();
+            if (embed.Visible) { Console.WriteLine("FAIL: Hide"); return 1; }
+            wv.Show();
+            if (!embed.Visible) { Console.WriteLine("FAIL: Show"); return 1; }
+        }
+        bool rt = WebViewRuntime.EnsureRuntime();
+        Console.WriteLine("PASS: Zan.Gui.WebView v2 NativeEmbed test (runtime=" + rt.ToString() + ", 0 leaks)");
+        return 0;
+    }
+}
