@@ -36,7 +36,7 @@ public class WebViewEvent {
     }
 }
 
-// 内嵌原生 Web 视图（Zan.Gui v2 NativeEmbed 实现）：
+// 内嵌原生 Web 视图（Zan.Gui NativeEmbed 实现）：
 // 在 HTML 中通过 <native-view bind="MyWebView" flex="1" /> 声明，
 // OS 主线程自动驱动 OnAttach（延迟创建 WKWebView / WebView2 / WebKitGTK / AndroidWebView）、
 // OnResize（同步边界）与 OnDetach（释放底层引擎）。
@@ -157,7 +157,7 @@ public class WebView : NativeEmbed, IDisposable {
     internal void SetUrlInternal(string u) { this.currentUrl = u != null ? u : ""; }
     internal void SetTitleInternal(string t) { this.currentTitle = t != null ? t : ""; }
 
-    // ---- NativeEmbed 生命周期（由 Zan.Gui v2 在 OS 主线程调度） ----
+    // ---- NativeEmbed 生命周期（由 Zan.Gui 在 OS 主线程调度） ----
     public override void OnAttach(nint parentHandle, int x, int y, int w, int h) {
         this.EnsureCreated(parentHandle);
         if (this.supported && this.handle != 0) {

@@ -1,7 +1,7 @@
 name = "Zan.Gui.WebView"
 namespace_root = "Zan.Gui.WebView"
 version = "2.0.0"
-description = "System WebView NativeEmbed component (Windows WebView2, macOS WKWebView, Linux WebKitGTK, Android WebView) for Zan.Gui v2"
+description = "System WebView NativeEmbed component (Windows WebView2, macOS WKWebView, Linux WebKitGTK, Android WebView) for Zan.Gui"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 catalog = "Zan.Gui.WebView"

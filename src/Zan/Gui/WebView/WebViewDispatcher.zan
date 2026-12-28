@@ -5,7 +5,7 @@ using System.Threading;
 namespace Zan.Gui.WebView;
 
 // 轻量主线程任务投递队列（替代 v1 Zan.Gui.Dispatcher）：
-// 支持宿主挂载自定义 PostHook（例如投递到 Zan.Gui v2 主循环），
+// 支持宿主挂载自定义 PostHook（例如投递到 Zan.Gui 主循环），
 // 默认入队并在 WebView.Poll() 时在主线程安全排空，无宿主钩子时确保零丢弃。
 public static class Dispatcher {
     private static string qLock = "Zan.Gui.WebView.Dispatcher.qLock";

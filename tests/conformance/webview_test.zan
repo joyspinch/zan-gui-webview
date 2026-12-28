@@ -25,7 +25,7 @@ class Program {
             if (!embed.Visible) { Console.WriteLine("FAIL: Show"); return 1; }
         }
         bool rt = WebViewRuntime.EnsureRuntime();
-        Console.WriteLine("PASS: Zan.Gui.WebView v2 NativeEmbed test (runtime=" + rt.ToString() + ", 0 leaks)");
+        Console.WriteLine("PASS: Zan.Gui.WebView NativeEmbed test (runtime=" + rt.ToString() + ", 0 leaks)");
         return 0;
     }
 }
