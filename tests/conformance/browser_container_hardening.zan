@@ -52,7 +52,7 @@ class Program {
         // 7. CefBrowser Lifecycle & Dispose
         CefBrowser cef = new CefBrowser();
         cef.BlockPopups();
-        Console.WriteLine("cef_handle=" + Convert.ToString(cef.Handle()));
+        Console.WriteLine("cef_handle=" + Convert.ToString(cef.BrowserHandle()));
         cef.Dispose();
         Console.WriteLine("cef_disposed=true");
 
