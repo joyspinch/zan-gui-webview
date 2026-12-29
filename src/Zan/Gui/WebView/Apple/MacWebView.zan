@@ -346,6 +346,13 @@ internal static class MacWebView {
         MacWebViewInstance? inst = MacWebView.Get(h);
         if (inst == null || inst.WebView == (nint)0) { return; }
         NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, MacWebView.MacSel("setHidden:"), visible ? 0 : 1);
+        if (!visible && inst.ParentWindow != (nint)0) {
+            nint responder = Wk.Send(inst.ParentWindow, "firstResponder");
+            if (responder != (nint)0 && Wk.Has(responder, "isDescendantOf:")
+                    && ((int)Wk.One(responder, "isDescendantOf:", inst.WebView) & 255) != 0) {
+                Wk.One(inst.ParentWindow, "makeFirstResponder:", inst.ContentView);
+            }
+        }
     }
 
     public static bool SetInputEnabled(int h, bool enabled) {

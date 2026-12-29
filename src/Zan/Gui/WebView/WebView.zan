@@ -171,6 +171,12 @@ public class WebView : NativeEmbed, IDisposable {
         }
     }
 
+    public override void OnVisibilityChanged(bool visible) {
+        if (this.supported && this.handle != 0) {
+            WebViewBackend.SetVisible(this.handle, visible);
+        }
+    }
+
     public override void OnDetach() {
         this.ReleaseNative();
     }
