@@ -3,6 +3,8 @@ namespace Zan.Gui.WebView;
 // Create-time WKWebViewConfiguration settings. Change before the first attachment.
 public class WebViewOptions {
     public int ContentMode;
+    // Optional WKWebView layout height in points. Zero preserves the site's native zoom.
+    public int FitPageHeight;
     public bool PrivateMode;
     public bool JavaScriptEnabled = true;
     public bool AutoPlayEnabled;

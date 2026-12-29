@@ -34,6 +34,8 @@ internal class MacWebViewInstance {
     public int Width;
     public int Height;
     public double Scale = 1.0;
+    public int FitPageHeight;
+    public int FitZoom = 100;
     public string Clip = "?";
     public List<int> Jobs = new List<int>();
     public string LastRequestUrl;
@@ -282,7 +284,10 @@ internal static class MacWebView {
         }
         MacWebViewInstance inst = new MacWebViewInstance(h, hwnd, contentView, wv, ucc);
         inst.Owner = owner;
-        if (owner != null) { inst.LocalFolder = owner.Options.LocalFolder; }
+        if (owner != null) {
+            inst.LocalFolder = owner.Options.LocalFolder;
+            inst.FitPageHeight = owner.Options.FitPageHeight;
+        }
         inst.Store = store;
         inst.CookieStore = Wk.Has(store, "httpCookieStore") ? Wk.Send(store, "httpCookieStore") : (nint)0;
         lock (MacWebView.tableLock) {
@@ -340,6 +345,16 @@ internal static class MacWebView {
         double flippedY = ch > 0.0 ? (ch - (py + ph)) : py;
         NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView,
             MacWebView.MacSel("setFrame:"), WkRect.Make(px, flippedY, pw, ph));
+        // Fit fixed-height desktop pages in short panes. Do not magnify or continually
+        // reset the page zoom when only the position changes.
+        if (inst.FitPageHeight > 0 && ph > 0.0) {
+            int zoom = ph >= (double)inst.FitPageHeight ? 100 : (int)(ph * 100.0 / (double)inst.FitPageHeight);
+            if (zoom < 75) { zoom = 75; }
+            if (zoom != inst.FitZoom) {
+                MacWebView.SetZoom(h, zoom);
+                inst.FitZoom = zoom;
+            }
+        }
     }
 
     public static void SetVisible(int h, bool visible) {
