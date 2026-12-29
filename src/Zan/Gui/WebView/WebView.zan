@@ -328,7 +328,15 @@ public class WebView : NativeEmbed, IDisposable {
     }
 
     public void EvalAsync(string js) {
-        if (this.supported && this.handle != 0) { WebViewBackend.EvalAsync(this.handle, js); }
+        if (!this.supported || this.handle == 0) { return; }
+        int target = this.handle;
+        if (this.Attached) {
+            this.PostNative(() => {
+                if (this.handle == target) { WebViewBackend.EvalAsync(target, js); }
+            });
+            return;
+        }
+        WebViewBackend.EvalAsync(target, js);
     }
 
     public async string EvalWithResultAsync(string js, int timeoutMs = 5000) {
