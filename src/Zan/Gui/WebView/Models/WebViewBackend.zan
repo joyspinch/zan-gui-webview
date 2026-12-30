@@ -46,7 +46,7 @@ public partial class WebViewBackend {
     // 折算）；无效句柄被忽略。
     public static void SetFrame(int h, int x, int y, int w, int hh) {
         #if WINDOWS
-        WebView2 v = WebView2.Get(h);
+        WebView2? v = WebView2.Get(h);
         if (v != null) { v.SetFrame(x, y, w, hh); }
         #elif MACOS
         MacWebView.SetFrame(h, x, y, w, hh);
@@ -77,7 +77,7 @@ public partial class WebViewBackend {
     // App，帧末统一回调（委托是纯函数指针，所以这里是静态方法）。
     public static void ApplyClip(int h, string spec) {
         #if WINDOWS
-        WebView2 v = WebView2.Get(h);
+        WebView2? v = WebView2.Get(h);
         if (v != null) { v.SetClip(spec); }
         #elif MACOS
         MacWebView.ApplyClip(h, spec);
