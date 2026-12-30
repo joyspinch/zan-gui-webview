@@ -1,6 +1,7 @@
 #if LINUX && !ANDROID && !OHOS
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace Zan.Gui.WebView;
@@ -63,6 +64,8 @@ internal static class LinuxWebView {
     private static nint fnInspectorShow = (nint)0;
     private static nint fnWvGetDataManager = (nint)0;
     private static nint fnDataManagerClear = (nint)0;
+    private static nint fnDataManagerGetCookieManager = (nint)0;
+    private static nint fnCookieManagerSetPersistentStorage = (nint)0;
     private static nint fnGSignalConnectData = (nint)0;
     private static nint fnGSignalDisconnect = (nint)0;
     private static nint fnGFree = (nint)0;
@@ -151,6 +154,8 @@ internal static class LinuxWebView {
         LinuxWebView.fnInspectorShow = LinuxWebView.Sym(LinuxWebView.wkLib, "webkit_web_inspector_show");
         LinuxWebView.fnWvGetDataManager = LinuxWebView.Sym(LinuxWebView.wkLib, "webkit_web_view_get_website_data_manager");
         LinuxWebView.fnDataManagerClear = LinuxWebView.Sym(LinuxWebView.wkLib, "webkit_website_data_manager_clear");
+        LinuxWebView.fnDataManagerGetCookieManager = LinuxWebView.Sym(LinuxWebView.wkLib, "webkit_website_data_manager_get_cookie_manager");
+        LinuxWebView.fnCookieManagerSetPersistentStorage = LinuxWebView.Sym(LinuxWebView.wkLib, "webkit_cookie_manager_set_persistent_storage");
         LinuxWebView.fnGSignalConnectData = LinuxWebView.Sym(LinuxWebView.gobjLib, "g_signal_connect_data");
         LinuxWebView.fnGSignalDisconnect = LinuxWebView.Sym(LinuxWebView.gobjLib, "g_signal_handler_disconnect");
         LinuxWebView.fnGFree = LinuxWebView.Sym(LinuxWebView.glibLib, "g_free");
@@ -193,12 +198,50 @@ internal static class LinuxWebView {
         }
     }
 
+    private static void ConfigureCookieStorage(nint wv, string profileId) {
+        if (wv == (nint)0 || LinuxWebView.fnWvGetDataManager == (nint)0
+            || LinuxWebView.fnDataManagerGetCookieManager == (nint)0
+            || LinuxWebView.fnCookieManagerSetPersistentStorage == (nint)0) {
+            return;
+        }
+        string raw = (profileId != null && profileId != "") ? profileId : "default";
+        string safe = "";
+        for (int i = 0; i < raw.Length; i = i + 1) {
+            char c = raw[i];
+            bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+            safe = safe + (ok ? c.ToString() : "_");
+        }
+        if (safe == "") { safe = "default"; }
+        string root = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        if (root == null || root == "") {
+            string home = Environment.GetEnvironmentVariable("HOME");
+            if (home != null && home != "") { root = Path.Combine(home, ".local/share"); }
+            else { root = "/tmp"; }
+        }
+        string dir = Path.Combine(Path.Combine(Path.Combine(root, "zan-gui"), "webview"), safe);
+        try { Directory.CreateDirectory(dir); } catch (Exception _e) { return; }
+        string cookieFile = Path.Combine(dir, "cookies.sqlite");
+        nint dm = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvGetDataManager, wv);
+        if (dm == (nint)0) { return; }
+        nint cm = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnDataManagerGetCookieManager, dm);
+        if (cm == (nint)0) { return; }
+        nint pFile = Marshal.StringToHGlobalUtf8(cookieFile);
+        if (pFile == (nint)0) { return; }
+        try {
+            // WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE = 1
+            NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnCookieManagerSetPersistentStorage, cm, pFile, 1);
+        } finally {
+            Marshal.FreeHGlobal(pFile);
+        }
+    }
+
     public static int Create(nint hwnd, string profileId) {
         if (!LinuxWebView.EnsureLoaded()) { return 0; }
         nint ucm = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnUcmNew);
         if (ucm == (nint)0) { return 0; }
         nint wv = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvNewWithUcm, ucm);
         if (wv == (nint)0) { return 0; }
+        LinuxWebView.ConfigureCookieStorage(wv, profileId);
 
         nint container = (nint)0;
         if (hwnd != (nint)0 && LinuxWebView.fnGtkPlugNew != (nint)0) {

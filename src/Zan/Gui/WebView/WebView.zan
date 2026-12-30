@@ -26,6 +26,9 @@ public class WebView : NativeEmbed, IDisposable {
     public bool created;
     public bool supported;
     public int lastNavSeq;
+    #if WINDOWS
+    private int lastWindowsCompletion;
+    #endif
     public string pendingUrl;
     public string pendingHtml;
     public string pendingBase;
@@ -96,6 +99,10 @@ public class WebView : NativeEmbed, IDisposable {
         this.created = false;
         this.supported = true;
         this.lastNavSeq = 0;
+        #if WINDOWS
+        this.lastWindowsCompletion = 0;
+        this.LastError = "";
+        #endif
         this.pendingUrl = "";
         this.pendingHtml = "";
         this.pendingBase = "";
@@ -133,6 +140,10 @@ public class WebView : NativeEmbed, IDisposable {
         this.EnsureCreated(parentHandle);
         if (this.supported && this.handle != 0) {
             WebViewBackend.SetFrame(this.handle, x, y, w, h);
+            #if WINDOWS
+            // NativeChildHost sends subsequent visibility changes only. Set the initial state now.
+            WebViewBackend.SetVisible(this.handle, this.Visible && this.LastVisible);
+            #endif
         }
     }
 
@@ -146,6 +157,25 @@ public class WebView : NativeEmbed, IDisposable {
         if (this.supported && this.handle != 0) {
             WebViewBackend.SetVisible(this.handle, visible);
         }
+    }
+
+    public override bool SupportsClip() {
+        #if WINDOWS || MACOS
+        return true;
+        #else
+        return false;
+        #endif
+    }
+
+    public override void OnClipChanged(string spec, bool blockInput) {
+        if (!this.supported || this.handle == 0) { return; }
+        #if WINDOWS
+        WebView2? backend = WebView2.Get(this.handle);
+        if (backend != null) { backend.SetInputBlocked(blockInput); }
+        #elif MACOS
+        MacWebView.SetInputEnabled(this.handle, !blockInput);
+        #endif
+        WebViewBackend.ApplyClip(this.handle, spec);
     }
 
     public override void OnDetach() {
@@ -163,8 +193,15 @@ public class WebView : NativeEmbed, IDisposable {
         #endif
         if (this.handle == 0) {
             this.supported = false;
+            #if WINDOWS
+            WebView2.ReportStartupFailure(parentHandle, WebView2.lastStartupError);
+            #endif
             return;
         }
+        #if WINDOWS
+        WebView2? backend = WebView2.Get(this.handle);
+        if (backend != null && this.Attached) { backend.nativeOwner = this; }
+        #endif
         this.supported = true;
         for (int i = 0; i < this.pendingHandlers.Count; i = i + 1) {
             WebViewBackend.AddHandler(this.handle, this.pendingHandlers[i]);
@@ -220,9 +257,14 @@ public class WebView : NativeEmbed, IDisposable {
         this.Tools.Progress = 0;
         this.Tools.FullscreenState = 0;
         this.lastNavSeq = 0;
+        #if WINDOWS
+        this.lastWindowsCompletion = 0;
+        this.LastError = "";
+        #endif
         this.lastSeenRequest = "";
         this.lastSeenLoading = false;
-        this.pendingUrl = this.nativeTarget != "" ? this.nativeTarget : this.currentUrl;
+        // NavigateToString reports about:blank. On reattach restore the HTML before any cached URL.
+        this.pendingUrl = this.nativeHtml != "" ? "" : (this.nativeTarget != "" ? this.nativeTarget : this.currentUrl);
         this.pendingHtml = this.nativeHtml;
         this.pendingBase = this.nativeBase;
         this.pendingHandlers = new List<string>();
@@ -465,14 +507,14 @@ public class WebView : NativeEmbed, IDisposable {
 
     public void Show() {
         this.Visible = true;
-        if (this.created && this.supported && this.handle != 0) {
+        if (!this.Attached && this.created && this.supported && this.handle != 0) {
             WebViewBackend.SetVisible(this.handle, true);
         }
     }
 
     public void Hide() {
         this.Visible = false;
-        if (this.created && this.supported && this.handle != 0) {
+        if (!this.Attached && this.created && this.supported && this.handle != 0) {
             WebViewBackend.SetVisible(this.handle, false);
         }
     }
@@ -483,6 +525,13 @@ public class WebView : NativeEmbed, IDisposable {
         #if MACOS
         return WkDelegate.Poll(this);
         #else
+        #if WINDOWS
+        WebView2? windowsView = WebView2.Get(this.handle);
+        if (windowsView != null) {
+            windowsView.CheckFirstNavigation();
+            this.LastError = windowsView.navigationError;
+        }
+        #endif
         int generation = this.nativeRevision;
         int expected = this.handle;
         string pendingNav = WebViewBackend.DrainWindowNav(this.handle);
@@ -517,8 +566,16 @@ public class WebView : NativeEmbed, IDisposable {
                 this.UrlChanged.Raise();
                 if (this.nativeRevision != generation || this.handle != expected || this.nativeDestroyed) { return true; }
             }
-            this.NavComplete.Raise();
-            if (this.nativeRevision != generation || this.handle != expected || this.nativeDestroyed) { return true; }
+            // SourceChanged also advances navSeq, including before a document has loaded.
+            bool completed = true;
+            #if WINDOWS
+            completed = windowsView != null && windowsView.navigationCompletions != this.lastWindowsCompletion;
+            if (windowsView != null) { this.lastWindowsCompletion = windowsView.navigationCompletions; }
+            #endif
+            if (completed) {
+                this.NavComplete.Raise();
+                if (this.nativeRevision != generation || this.handle != expected || this.nativeDestroyed) { return true; }
+            }
             dirty = true;
         }
         if (this.currentTitle != this.lastSeenTitle) {
@@ -547,6 +604,7 @@ public class WebView : NativeEmbed, IDisposable {
 
     public void Destroy() {
         this.nativeDestroyed = true;
+        this.Disposed = true;
         this.ResourceResponse = null;
         this.PermissionRequested = null;
         this.ScriptRequest = null;
