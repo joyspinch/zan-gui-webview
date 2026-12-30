@@ -1,9 +1,6 @@
 #if MACOS
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Threading;
-using Zan.Gui;
 namespace Zan.Gui.WebView.Apple;
 
 internal static class WkPage {

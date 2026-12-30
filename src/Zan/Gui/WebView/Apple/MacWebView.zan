@@ -1,7 +1,6 @@
 #if MACOS
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 namespace Zan.Gui.WebView.Apple;
 
 internal class MacWebViewInstance {

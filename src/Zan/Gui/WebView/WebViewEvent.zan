@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.WebView;
+
+// 轻量强类型事件容器（替代 v1 UiEvent，零额外框架依赖）。
+public class WebViewEvent {
+    private List<Action> handlers = new List<Action>();
+
+    public void Add(Action? handler) {
+        if (handler != null) { this.handlers.Add(handler); }
+    }
+
+    public void Remove(Action? handler) {
+        if (handler == null) { return; }
+        for (int i = this.handlers.Count - 1; i >= 0; i = i - 1) {
+            if (this.handlers[i] == handler) { this.handlers.RemoveAt(i); }
+        }
+    }
+
+    public void Clear() {
+        this.handlers.Clear();
+    }
+
+    public void Raise() {
+        int n = this.handlers.Count;
+        for (int i = 0; i < n; i = i + 1) {
+            if (i < this.handlers.Count) {
+                this.handlers[i]();
+            }
+        }
+    }
+}
