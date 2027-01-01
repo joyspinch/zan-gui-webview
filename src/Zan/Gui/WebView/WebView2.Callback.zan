@@ -28,12 +28,10 @@ public partial class WebView2 {
             w.ctlSink = w.Sink((nint)WebView2.OnController);
             int chr = Com.Call2(w.env, WebView2.SlotCreateController(), w.host, w.ctlSink);
             if (!Com.Ok(chr)) {
-                w.initFailed = true;
-                w.readyGate.Signal();
+                w.FailStartup("创建浏览器控制器", chr);
             }
         } else {
-            w.initFailed = true;
-            w.readyGate.Signal();
+            w.FailStartup("初始化浏览器环境", hr);
         }
         return 0;
     }
@@ -56,10 +54,12 @@ public partial class WebView2 {
                 w.AttachCore();
                 w.ready = true;
             } else {
-                w.initFailed = true;
+                w.FailStartup("获取浏览器接口", hr);
+                return 0;
             }
         } else {
-            w.initFailed = true;
+            w.FailStartup("初始化浏览器控制器", hr);
+            return 0;
         }
         w.readyGate.Signal();
         return 0;
@@ -73,6 +73,9 @@ public partial class WebView2 {
         if (args != 0) {
             w.lastRequest = Com.GetString(args, WebView2.SlotArgsUri());
         }
+        w.navigationStarts++;
+        w.firstAddress = "";
+        if (w.installingScripts == 0) { w.navigationAt = 0; }
         w.loading = true;
         return 0;
     }
@@ -94,6 +97,11 @@ public partial class WebView2 {
         if (sender != 0) {
             w.url = Com.GetString(sender, WebView2.SlotGetSource());
             w.title = Com.GetString(sender, WebView2.SlotGetDocumentTitle());
+        }
+        w.navigationCompletions++;
+        if (w.lastStatus >= 400 && w.lastStatus != 414 && w.navigationCompletions == 1
+            && (w.url == "" || w.url == "about:blank")) {
+            w.NavigationFailed("首次导航失败，WebErrorStatus " + Convert.ToString(w.lastStatus - 400));
         }
         w.loading = false;
         w.navSeq = w.navSeq + 1;
@@ -319,6 +327,7 @@ public partial class WebView2 {
                 if (w.scriptIds != null) { w.scriptIds.Add(sid); }
             }
         }
+        w.ScriptFinished(hr);
         return 0;
     }
 

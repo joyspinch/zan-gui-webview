@@ -73,6 +73,7 @@ internal static class Wk {
         nint layer = Wk.Send(v.WebView, "layer");
         // Use rectangular sublayers for compatibility with pre-14 systems.
         if (spec == Convert.ToString(v.X) + "," + Convert.ToString(v.Y) + "," + Convert.ToString(v.Width) + "," + Convert.ToString(v.Height)) {
+            v.HasMask = false;
             Wk.One(layer, "setMask:", (nint)0);
             return;
         }
@@ -95,6 +96,7 @@ internal static class Wk {
                 WkRect.Make((double)x/v.Scale, (double)y/v.Scale, (double)w/v.Scale, (double)h/v.Scale));
             Wk.One(mask, "addSublayer:", rect);
         }
+        v.HasMask = true;
         Wk.One(layer, "setMask:", mask);
     }
 }

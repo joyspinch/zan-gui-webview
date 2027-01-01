@@ -1,5 +1,7 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
+using Zan.Gui;
 
 namespace Zan.Gui.WebView;
 
@@ -10,6 +12,8 @@ public partial class WebView2 {
     // controller 在宿主内部铺满。每帧都会调，所以矩形未变时不
     // 重复下发（put_Bounds 会触发一次重布局）。
     public void SetFrame(int x, int y, int w, int h) {
+        if (w < 0) { w = 0; }
+        if (h < 0) { h = 0; }
         if (frameSet && x == fx && y == fy && w == fw && h == fh) { return; }
         fx = x;
         fy = y;
@@ -32,11 +36,36 @@ public partial class WebView2 {
         // 在 Windows x64 ABI 中，16 字节的 RECT 按地址传递。
         Com.Call1(ctrl, WebView2.SlotPutBounds(), rect);
         NativeMemory.Free(rect);
+        Com.Call0(ctrl, WebView2.SlotNotifyParentWindowPositionChanged());
+        this.ApplyFitPageHeight();
+    }
+
+    private void ApplyFitPageHeight() {
+        if (ctrl == 0 || fitPageHeight <= 0 || fh <= 0) { return; }
+        int scale = 100;
+        #if WINDOWS
+        if (host != 0) {
+            scale = Zan.Gui.Native.PlatformHost.ScaleOf(host);
+            if (scale < 50) { scale = 100; }
+        }
+        #endif
+        double logicalH = (double)fh * 100.0 / (double)scale;
+        int zoom = logicalH >= (double)fitPageHeight ? 100 : (int)(logicalH * 100.0 / (double)fitPageHeight);
+        if (zoom < 25) { zoom = 25; }
+        if (zoom > 100) { zoom = 100; }
+        if (zoom != lastFitZoom) {
+            lastFitZoom = zoom;
+            this.SetZoom(zoom);
+        }
     }
 
     // 显示或隐藏：put_IsVisible 加宿主子窗口 SW_SHOWNOACTIVATE/SW_HIDE
     // （出现不抢焦点）。状态未变时不重复下发。
     public void SetVisible(bool visible) {
+        if (nativeOwner != null && Thread.CurrentId() != uiThread) {
+            this.RunOnOwner(() => { this.SetVisible(visible); });
+            return;
+        }
         if (visibleSet && visible == this.visible) { return; }
         this.visible = visible;
         visibleSet = true;
@@ -50,6 +79,12 @@ public partial class WebView2 {
             if (visible) { cmd = 4; }
             WebView2.ShowWindow(host, cmd);
         }
+    }
+
+    public void SetInputBlocked(bool blocked) {
+        #if WINDOWS
+        if (host != 0) { Zan.Gui.Native.Win.ChildRegion.BlockInput(host, blocked); }
+        #endif
     }
 
     // 把本帧未被遮挡的区域（"x,y,w,h;..."，客户区坐标）下发给
@@ -71,59 +106,145 @@ public partial class WebView2 {
             return;
         }
         clipSet = false;
-
+        #if WINDOWS
+        if (!Zan.Gui.Native.Win.ChildRegion.Apply(host, spec, fx, fy, fw, fh)) {
+            this.SetVisible(false);
+            return;
+        }
+        #endif
         clipSpec = spec;
         clipSet = true;
         this.SetVisible(true);
     }
 
-    // 导航到 target；core 未就绪时记入 pendingInitUrl 等就绪后自动导航。
-    //
-    // WebView2 的入口有 UI 线程亲和：async 体由后台协程池驱动，不在 GUI
-    // 线程上，跨线程调用直接回 UI_E_WRONG_THREAD（0x802A000C）——导航
-    // 静默失败，页面停在 about:blank。经 Dispatcher 投回 UI 线程发起。
     public void Navigate(string target) {
-        if (core == 0) {
-            pendingInitUrl = target;
+        if (target == null || target == "") { return; }
+        this.RequestPage(target, "", "", false);
+    }
+
+    public void LoadHtml(string html, string baseUrl) {
+        this.RequestPage("", html, baseUrl, true);
+    }
+
+    // Only the owning STA modifies the pending page of an attached view.
+    private void RequestPage(string address, string html, string baseUrl, bool document) {
+        if (disposed) { return; }
+        if (nativeOwner != null && Thread.CurrentId() != uiThread) {
+            this.RunOnOwner(() => { this.QueuePage(address, html, baseUrl, document); });
             return;
         }
-        WebView2.IssueOnUi(() => {
-            if (core == 0) { return; }
-            nint u = Wide.Of(target);
-            int hr = Com.Call1(core, WebView2.SlotNavigate(), u);
-            if (!Com.Ok(hr)) {
-                Console.ErrorWriteLine("[WV2] Navigate failed hr="
-                    + Convert.ToString(hr) + " url=" + target);
-            }
-            Wide.Free(u);
+        this.QueuePage(address, html, baseUrl, document);
+    }
+
+    private void QueuePage(string address, string html, string baseUrl, bool document) {
+        navigationRevision++;
+        pendingInitUrl = address;
+        pendingHtml = html;
+        pendingHtmlBase = baseUrl;
+        pendingDocument = document;
+        firstAddress = "";
+        navigationAt = 0;
+        navigationRetried = false;
+        navigationError = "";
+        this.ScheduleNavigation();
+    }
+
+    // Attached views leave the COM callback before navigating.
+    // Coalesce requests until the next native turn and recheck after a tab change.
+    private void ScheduleNavigation() {
+        if (disposed || core == 0 || attachingCore || navigationPosted) { return; }
+        if (!pendingDocument && pendingInitUrl == "") { return; }
+        if (installingScripts != 0) {
+            if (navigationAt == 0) { navigationAt = Environment.TickCount64; }
+            return;
+        }
+        NativeEmbed? owner = nativeOwner;
+        if (owner == null) {
+            // Standalone STA callers may pump Windows messages without a GUI Dispatcher.
+            if (uiThread != 0 && Thread.CurrentId() == uiThread) { this.FlushNavigation(); }
+            else { this.RunOnOwner(() => { this.FlushNavigation(); }); }
+            return;
+        }
+        navigationPosted = true;
+        owner.PostNative(() => {
+            this.navigationPosted = false;
+            if (!this.disposed && this.nativeOwner != null) { this.FlushNavigation(); }
         });
     }
 
-    // WebView2 没有带 base-url 的 NavigateToString 形式，因此 `baseUrl`
-    // 被接受但忽略。控制器（core）是异步创建的：core 未就绪时把载荷挂起，
-    // 等就绪回调里再导航——直接丢掉的话页面会停在 about:blank（正文空白
-    // 且不报任何错）。
-    //
-    // 同 Navigate：入口有 UI 线程亲和，跨线程发起会被拒（UI_E_WRONG_THREAD），
-    // 正文因此永远是空白——投回 UI 线程再发起。
-    public void LoadHtml(string html, string baseUrl) {
-        if (core == 0) {
-            pendingHtml = html;
-            pendingHtmlBase = baseUrl;
-            return;
+    private void FlushNavigation() {
+        if (disposed || core == 0 || attachingCore || installingScripts != 0) { return; }
+        if (!pendingDocument && pendingInitUrl == "") { return; }
+        bool document = pendingDocument;
+        string value = document ? pendingHtml : pendingInitUrl;
+        pendingDocument = false;
+        pendingInitUrl = "";
+        pendingHtml = "";
+        pendingHtmlBase = "";
+        navigationAt = 0;
+        int slot = document ? WebView2.SlotNavigateToString() : WebView2.SlotNavigate();
+        nint text = Wide.Of(value);
+        if (text == 0) { this.NavigationFailed("无法转换页面地址或内容"); return; }
+        int revision = navigationRevision;
+        navigationCalls++;
+        if (!document && navigationStarts == 0 && value != "about:blank") {
+            firstAddress = value;
+            navigationAt = Environment.TickCount64;
         }
-        WebView2.IssueOnUi(() => {
-            if (core == 0) { return; }
-            nint h = Wide.Of(html);
-            int hr = Com.Call1(core, WebView2.SlotNavigateToString(), h);
-            if (!Com.Ok(hr)) {
-                // 以前这里吞掉 HRESULT：正文没装上时页面停在 about:blank，
-                // 宿主只看到"空白"，看不到任何原因。
-                Console.ErrorWriteLine("[WV2] NavigateToString failed hr="
-                    + Convert.ToString(hr) + " bytes="
-                    + Convert.ToString(html == null ? 0 : html.Length));
+        int hr = 0;
+        try {
+            // Call the COM method as a native function, without a managed delegate wrapper.
+            nint fn = Com.Slot(core, slot);
+            hr = fn == 0 ? Com.Fail() : NativeMemory.InvokeWithCC<int>("c", fn, core, text);
+        } finally { Wide.Free(text); }
+        if (revision != navigationRevision || disposed) { return; }
+        navigationHr = hr;
+        if (!Com.Ok(hr)) {
+            this.NavigationFailed((document ? "载入页面内容" : "打开网页") + "失败，HRESULT " + Convert.ToString(hr));
+        }
+    }
+
+    private void NavigationFailed(string reason) {
+        firstAddress = "";
+        navigationAt = 0;
+        navigationError = reason;
+        Console.ErrorWriteLine("[WebView2] " + reason);
+        #if WINDOWS
+        NativeEmbed? owner = nativeOwner;
+        int revision = navigationRevision;
+        if (owner != null) {
+            owner.PostNative(() => {
+                if (!this.disposed && this.navigationRevision == revision && this.navigationError != "") {
+                    WebView2.ReportStartupFailure(this.host, reason);
+                }
+            });
+        }
+        #endif
+    }
+
+    // Poll is on the logic thread. Inspect the actual Source only on the owning STA.
+    internal void CheckFirstNavigation() {
+        long start = navigationAt;
+        if (start == 0 || disposed || Environment.TickCount64 - start < 5000L) { return; }
+        this.RunOnOwner(() => {
+            if (this.navigationAt != start || this.core == 0 || this.disposed) { return; }
+            if (this.installingScripts != 0) {
+                if (Environment.TickCount64 - start >= 15000L) {
+                    this.NavigationFailed("页面脚本注册超时");
+                }
+                return;
             }
-            Wide.Free(h);
+            this.navigationAt = 0;
+            if (this.firstAddress == "" || this.navigationStarts != 0 || this.loading) { return; }
+            string source = Com.GetString(this.core, WebView2.SlotGetSource());
+            if (source != "about:blank") { this.firstAddress = ""; return; }
+            if (this.navigationRetried) {
+                this.NavigationFailed("浏览器仍停留在空白页，未收到导航开始事件");
+                return;
+            }
+            this.navigationRetried = true;
+            this.pendingInitUrl = this.firstAddress;
+            this.ScheduleNavigation();
         });
     }
 
@@ -143,20 +264,22 @@ public partial class WebView2 {
     }
 
     // 历史后退一页（core 未就绪为空操作）。
-    public void Back() { Com.Call0(core, WebView2.SlotGoBack()); }
+    public void Back() { this.RunOnOwner(() => { Com.Call0(core, WebView2.SlotGoBack()); }); }
     // 历史前进一页。
-    public void Forward() { Com.Call0(core, WebView2.SlotGoForward()); }
+    public void Forward() { this.RunOnOwner(() => { Com.Call0(core, WebView2.SlotGoForward()); }); }
     // 重新加载当前页。
-    public void Reload() { Com.Call0(core, WebView2.SlotReload()); }
+    public void Reload() { this.RunOnOwner(() => { Com.Call0(core, WebView2.SlotReload()); }); }
     // 停止当前加载。
-    public void StopLoading() { Com.Call0(core, WebView2.SlotStop()); }
+    public void StopLoading() { this.RunOnOwner(() => { Com.Call0(core, WebView2.SlotStop()); }); }
 
     // 能否后退。
     public bool CanGoBack() {
+        if (core == 0 || (uiThread != 0 && Thread.CurrentId() != uiThread)) { return false; }
         return Com.GetInt(core, WebView2.SlotCanGoBack()) != 0;
     }
     // 能否前进。
     public bool CanGoForward() {
+        if (core == 0 || (uiThread != 0 && Thread.CurrentId() != uiThread)) { return false; }
         return Com.GetInt(core, WebView2.SlotCanGoForward()) != 0;
     }
     // 是否正在加载（NavigationStarting 置位、Completed 复位）。
@@ -172,36 +295,43 @@ public partial class WebView2 {
 
     // 实时从核心对象读取当前 URL/标题（同时刷新事件缓存值）。
     public string GetUrl() {
-        if (core != 0) { url = Com.GetString(core, WebView2.SlotGetSource()); }
+        if (core != 0 && Thread.CurrentId() == uiThread) { url = Com.GetString(core, WebView2.SlotGetSource()); }
         return url;
     }
 
     // 实时从核心对象读取当前页面标题（同时刷新事件缓存值）。
     public string GetTitle() {
-        if (core != 0) {
+        if (core != 0 && Thread.CurrentId() == uiThread) {
             title = Com.GetString(core, WebView2.SlotGetDocumentTitle());
         }
         return title;
     }
 
-    // 把 COM 发起投回 UI 线程：get_CookieManager/ExecuteScript 等
-    // WebView2 入口有 UI 线程亲和（跨线程调用直接回 UI_E_WRONG_THREAD，
-    // 即 0x802A000C），而 async 体由后台协程池驱动、不在 GUI 线程上——
-    // 经 Dispatcher 投回，由 GUI 帧循环 DrainPosts 消费。Dispatcher
-    // 未初始化（headless 探针）或队列满时 Post 失败，退化为就地发起。
+    // Attached views belong to NativeChildHost's OS thread. Poll runs on the logic thread.
+    private void RunOnOwner(Action issue) {
+        if (disposed) { return; }
+        NativeEmbed? view = nativeOwner;
+        if (view == null) { WebView2.IssueOnUi(issue); return; }
+        if (Thread.CurrentId() == uiThread) { issue(); return; }
+        view.PostNative(() => {
+            if (!this.disposed && this.nativeOwner != null) { issue(); }
+        });
+    }
+
+    // Unattached callers supply their own dispatcher and pump.
     public static void IssueOnUi(Action issue) {
         if (!Dispatcher.Post(issue)) { issue(); }
     }
 
     // 异步运行 JavaScript 并等待其 JSON 结果（协程挂起，零消息泵，不卡死
-    // GUI 线程）。发起经 IssueOnUi 投回 UI 线程，完成回调本就在 UI 线程
+    // GUI 线程）。发起经 RunOnOwner 投回 UI 线程，完成回调本就在 UI 线程
     // 点亮 evalGate。
     public async string EvalWithResultAsync(string js, int timeoutMs = 5000) {
         if (core == 0) { return ""; }
         evalResult = "";
         nint sink = this.Sink((nint)WebView2.OnScriptCompleted);
         evalGate = new Gate();
-        WebView2.IssueOnUi(() => {
+        this.RunOnOwner(() => {
             nint script = Wide.Of(js);
             int hr = Com.Call2(core, WebView2.SlotExecuteScript(), script, sink);
             Wide.Free(script);
@@ -217,7 +347,11 @@ public partial class WebView2 {
     // 运行 JavaScript 并返回就绪的 JSON 结果（非阻塞，禁止在 GUI 线程跑消息泵）。
     // 如需异步等待计算结果，请优先使用 <see cref="EvalWithResultAsync"/>。
     public string Eval(string js) {
-        if (core == 0) { return ""; }
+        if (core == 0 || js == "") { return ""; }
+        if (uiThread != 0 && Thread.CurrentId() != uiThread) {
+            this.EvalAsync(js);
+            return evalResult;
+        }
         nint sink = this.Sink((nint)WebView2.OnScriptCompleted);
         nint script = Wide.Of(js);
         evalResult = "";
@@ -250,10 +384,13 @@ public partial class WebView2 {
     // 发射后不管的 Native→JS：不泵消息等返回值，绘制/事件回调里也
     // 能安全调用。
     public void EvalAsync(string js) {
-        if (core == 0 || js == "") { return; }
-        nint script = Wide.Of(js);
-        Com.Call2(core, WebView2.SlotExecuteScript(), script, WebView2.VoidSink());
-        Wide.Free(script);
+        if (disposed || core == 0 || js == "") { return; }
+        this.RunOnOwner(() => {
+            if (this.disposed || this.core == 0) { return; }
+            nint script = Wide.Of(js);
+            Com.Call2(this.core, WebView2.SlotExecuteScript(), script, WebView2.VoidSink());
+            Wide.Free(script);
+        });
     }
 
     // ---- JS→native 消息桥 ---------------------------------------------
@@ -290,9 +427,12 @@ public partial class WebView2 {
         string id = handlers[i].shimId;
         handlers.RemoveAt(i);
         if (core != 0 && id != "") {
-            nint sid = Wide.Of(id);
-            Com.Call1(core, WebView2.SlotRemoveDocScript(), sid);
-            Wide.Free(sid);
+            this.RunOnOwner(() => {
+                if (this.disposed || this.core == 0) { return; }
+                nint sid = Wide.Of(id);
+                Com.Call1(this.core, WebView2.SlotRemoveDocScript(), sid);
+                Wide.Free(sid);
+            });
         }
     }
 
@@ -322,7 +462,11 @@ public partial class WebView2 {
     // AddScriptToExecuteOnDocumentCreated 的一次调用：core 未就绪时挂起排队，
     // 就绪后非阻塞向引擎注册（零消息泵），回调到达后自动记录脚本 id。
     public string AddDocScript(string js) {
-        if (js == null || js == "") { return ""; }
+        if (disposed || js == null || js == "") { return ""; }
+        if (uiThread != 0 && Thread.CurrentId() != uiThread) {
+            this.RunOnOwner(() => { this.AddDocScript(js); });
+            return "";
+        }
         if (core == 0) {
             if (pendingDocScripts == null) { pendingDocScripts = new List<string>(); }
             pendingDocScripts.Add(js);
@@ -331,9 +475,22 @@ public partial class WebView2 {
         nint sink = this.Sink((nint)WebView2.OnDocScriptAdded);
         nint code = Wide.Of(js);
         pendingScriptId = "";
+        installingScripts++;
         int hr = Com.Call2(core, WebView2.SlotAddDocScript(), code, sink);
         Wide.Free(code);
+        if (!Com.Ok(hr)) { this.ScriptFinished(hr); }
         return "";
+    }
+
+    private void ScriptFinished(int hr) {
+        if (installingScripts <= 0) { return; }
+        // A failed optional script must not permanently suppress page loads.
+        if (!Com.Ok(hr)) {
+            scriptHr = hr;
+            Console.ErrorWriteLine("[WebView2] 注册页面脚本失败，HRESULT " + Convert.ToString(hr));
+        }
+        installingScripts--;
+        if (installingScripts == 0) { this.ScheduleNavigation(); }
     }
 
     // 每次导航都注入的脚本：atEnd=true 包一层 readyState 门，文档解析完
@@ -359,13 +516,19 @@ public partial class WebView2 {
     // 撤掉全部 InjectScript/InjectStyle 注入（消息桥 shim 不受影响，
     // 与 macOS 的 removeAllUserScripts 语义一致）。
     public void ClearScripts() {
-        if (scriptIds == null) { return; }
+        if (disposed || scriptIds == null) { return; }
+        if (uiThread != 0 && Thread.CurrentId() != uiThread) {
+            this.RunOnOwner(() => { this.ClearScripts(); });
+            return;
+        }
         for (int i = 0; i < scriptIds.Count; i = i + 1) {
             string id = scriptIds[i];
             if (id == "") { continue; }
-            nint sid = Wide.Of(id);
-            Com.Call1(core, WebView2.SlotRemoveDocScript(), sid);
-            Wide.Free(sid);
+            if (core != 0) {
+                nint sid = Wide.Of(id);
+                Com.Call1(core, WebView2.SlotRemoveDocScript(), sid);
+                Wide.Free(sid);
+            }
         }
         scriptIds = new List<string>();
     }
@@ -383,22 +546,32 @@ public partial class WebView2 {
     // 整页缩放，percent 为百分数（100 = 原大）。旧运行时缺 ZoomFactor
     // 的情形不需处理：槽位自首个公开版即存在。
     public void SetZoom(int percent) {
-        if (ctrl == 0 || percent <= 0) { return; }
-        WvPutZoomFn put = (WvPutZoomFn)Com.Slot(ctrl,
-                                                WebView2.SlotPutZoomFactor());
-        if (put != null) { put(ctrl, percent / 100.0); }
+        if (disposed || ctrl == 0 || percent <= 0) { return; }
+        this.RunOnOwner(() => {
+            if (this.disposed || this.ctrl == 0) { return; }
+            WvPutZoomFn put = (WvPutZoomFn)Com.Slot(this.ctrl,
+                                                    WebView2.SlotPutZoomFactor());
+            if (put != null) { put(this.ctrl, percent / 100.0); }
+        });
     }
 
     // 为当前页打开 DevTools 窗口（发布给最终用户的程序不必携带）。
     public void OpenDevTools() {
-        if (core != 0) { Com.Call0(core, WebView2.SlotOpenDevTools()); }
+        if (disposed || core == 0) { return; }
+        this.RunOnOwner(() => {
+            if (!this.disposed && this.core != 0) { Com.Call0(this.core, WebView2.SlotOpenDevTools()); }
+        });
     }
 
     // 清掉本视图数据仓的全部网站数据（Cookie、DOM 存储、缓存、
     // Service Worker）。需要较新的运行时（ICoreWebView2Profile2）；
     // 不可用时返回 false，调用方退化为只清 Cookie。
     public bool ClearBrowsingData() {
-        if (core == 0) { return false; }
+        if (disposed || core == 0) { return false; }
+        if (uiThread != 0 && Thread.CurrentId() != uiThread) {
+            this.RunOnOwner(() => { this.ClearBrowsingData(); });
+            return true;
+        }
         nint c13 = Com.Query(core, WebView2.IidWebView2_13());
         if (c13 == 0) { return false; }
         nint profile = Com.Get(c13, WebView2.SlotGetProfile());
@@ -437,7 +610,11 @@ public partial class WebView2 {
 
     // 同步设置到底层 ICoreWebView2Settings
     public void ApplySettings() {
-        if (core == 0) { return; }
+        if (disposed || core == 0) { return; }
+        if (uiThread != 0 && Thread.CurrentId() != uiThread) {
+            this.RunOnOwner(() => { this.ApplySettings(); });
+            return;
+        }
         nint settings = Com.Get(core, WebView2.SlotGetSettings());
         if (settings == 0) { return; }
         if (devToolsSet) {
@@ -472,12 +649,12 @@ public partial class WebView2 {
     }
 
     // 异步读取 `forUrl` 匹配域名的 Cookie 并在回调到达时恢复（协程挂起，
-    // 零消息泵，不卡死 GUI 线程）。发起经 IssueOnUi 投回 UI 线程（下同）。
+    // 零消息泵，不卡死 GUI 线程）。发起经 RunOnOwner 投回 UI 线程（下同）。
     public async string GetCookiesAsync(string forUrl, int timeoutMs = 5000) {
         nint sink = this.Sink((nint)WebView2.OnCookiesCompleted);
         cookieResult = "";
         cookieGate = new Gate();
-        WebView2.IssueOnUi(() => {
+        this.RunOnOwner(() => {
             nint cm = this.Cookies();
             if (cm == 0) {
                 Console.ErrorWriteLine("[WV2] Cookies() returned 0!");
@@ -504,7 +681,7 @@ public partial class WebView2 {
         cookieResult = "";
         cookieDetailsResult = "";
         cookieGate = new Gate();
-        WebView2.IssueOnUi(() => {
+        this.RunOnOwner(() => {
             nint cm = this.Cookies();
             if (cm == 0) {
                 Console.ErrorWriteLine("[WV2] Cookies() returned 0!");
@@ -532,7 +709,7 @@ public partial class WebView2 {
         cookieDetailsResult = "";
         cookieListResult = new List<WebCookie>();
         cookieGate = new Gate();
-        WebView2.IssueOnUi(() => {
+        this.RunOnOwner(() => {
             nint cm = this.Cookies();
             if (cm == 0) {
                 Console.ErrorWriteLine("[WV2] Cookies() returned 0!");
@@ -583,7 +760,7 @@ public partial class WebView2 {
         if (!this.WriteCookie(forUrl, cookieName, cookieValue)) {
             // Cookie 管理器同样有 UI 线程亲和：跨线程调用拿不到管理器
             // （get_CookieManager 回 UI_E_WRONG_THREAD），投回 UI 线程再试。
-            WebView2.IssueOnUi(() => {
+            this.RunOnOwner(() => {
                 this.WriteCookie(forUrl, cookieName, cookieValue);
             });
         }
@@ -621,17 +798,41 @@ public partial class WebView2 {
     // 清空该 profile 数据仓的全部 Cookie（运行时无 Cookie 管理器
     // 时为空操作）。
     public void ClearCookies() {
-        nint cm = this.Cookies();
-        if (cm == 0) { return; }
-        Com.Call0(cm, WebView2.SlotDeleteAllCookies());
-        Com.Release(cm);
+        if (disposed || core == 0) { return; }
+        this.RunOnOwner(() => {
+            if (this.disposed || this.core == 0) { return; }
+            nint cm = this.Cookies();
+            if (cm == 0) { return; }
+            Com.Call0(cm, WebView2.SlotDeleteAllCookies());
+            Com.Release(cm);
+        });
     }
 
     // URL 的主机部分：去掉协议、路径、查询和端口。
     public static string HostOf(string url) { return WebViewTools.HostOf(url); }
 
-    // 释放 COM 引用、关闭控制器并销毁宿主子窗口与回调对象。
+    // 释放 COM 引用、关闭控制器并销毁宿主子窗口与回调对象（强制在 STA UI 线程执行）。
     public void Dispose() {
+        if (disposed) { return; }
+        disposed = true;
+        onResourceResponse = null;
+        if (readyGate != null) { readyGate.Signal(); }
+        if (evalGate != null) { evalGate.Signal(); }
+        if (cookieGate != null) { cookieGate.Signal(); }
+        if (uiThread != 0 && Thread.CurrentId() != uiThread) {
+            NativeEmbed? owner = nativeOwner;
+            if (owner != null && owner.Attached) {
+                owner.PostNative(() => { this.DisposeOnUiThread(); });
+            } else {
+                WebView2.IssueOnUi(() => { this.DisposeOnUiThread(); });
+            }
+            return;
+        }
+        this.DisposeOnUiThread();
+    }
+
+    private void DisposeOnUiThread() {
+        nativeOwner = null;
         if (core != 0) {
             this.Unsubscribe(WebView2.SlotRemoveNavigationCompleted(), navToken);
             this.Unsubscribe(WebView2.SlotRemoveNavigationStarting(), startToken);
@@ -661,6 +862,9 @@ public partial class WebView2 {
         if (host != 0) {
             WebView2.DestroyWindow(host);
             host = 0;
+        }
+        if (handle > 0) {
+            WebView2.Remove(handle);
         }
     }
 

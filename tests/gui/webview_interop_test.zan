@@ -36,7 +36,59 @@ class Program {
         return new Span<long>(self + 8, 1)[0] + a;
     }
 
-    static void Main() {
+    static int issued;
+    static nint scriptCallback;
+    static string target = "";
+    static int OnUrl(nint self, nint u) {
+        Program.issued = Program.issued + 1;
+        Program.target = Wide.Read(u);
+        return 0;
+    }
+    static int OnScript(nint self, nint code, nint sink) {
+        Program.scriptCallback = sink;
+        return 0;
+    }
+
+    // Delay the document-created callback across a change of URL.
+    static void CheckNavigationOrder() {
+        WebView2 view = new WebView2();
+        WebView2.All().Add(view);
+        view.handle = WebView2.All().Count;
+        view.AddHandler("host");
+        view.Navigate("https://example.test/first");
+        ComVtbl browser = ComVtbl.Create(61);
+        for (int i = 0; i < 61; i = i + 1) {
+            if (i == 5) { browser.Add((nint)Program.OnUrl); }
+            else if (i == 27) { browser.Add((nint)Program.OnScript); }
+            else { browser.Add(0); }
+        }
+        view.core = browser.Build();
+        view.AttachCore();
+        view.ready = true;
+        Dispatcher.Drain();
+        int before = Program.issued;
+        view.Navigate("https://example.test/latest");
+        Dispatcher.Drain();
+        int during = Program.issued;
+        nint id = Wide.Of("id1");
+        Com.Call2(Program.scriptCallback, 3, 0, id);
+        Wide.Free(id);
+        Dispatcher.Drain();
+        int after = Program.issued;
+        Program.Eq("no navigation until bridge is installed", before, 0);
+        Program.Eq("replacement waits for same bridge", during, 0);
+        Program.Eq("single navigation after bridge", after, 1);
+        Program.EqS("last requested address", Program.target, "https://example.test/latest");
+        view.Navigate("https://example.test/next");
+        Dispatcher.Drain();
+        Program.Eq("navigation after startup", Program.issued, 2);
+        Program.EqS("new address after startup", Program.target, "https://example.test/next");
+        WebView2.Remove(view.handle);
+        view.Dispose();
+        browser.Destroy();
+    }
+
+    static int Main() {
         nint g = Com.Guid("9E8F0CF8-E670-4B5E-B2BC-73E061E3184C");
         Console.WriteLine($"guid={Program.Bytes(g, 16)}");
         NativeMemory.Free(g);
@@ -60,8 +112,19 @@ class Program {
         Console.WriteLine($"safe={WebView2.IsSafeChar('a')}{WebView2.IsSafeChar('/')}");
         Console.WriteLine($"missing={WebView2.Get(99) == null}");
 
+        Program.CheckNavigationOrder();
         WebView2 waiting = new WebView2();
+        waiting.SetVisible(false);
         waiting.SetFrame(11, 23, 320, 200);
+        waiting.SetVisible(true);
+        Program.Eq("visible before controller ready", waiting.visibleSet && waiting.visible ? 1 : 0, 1);
+        waiting.LoadHtml("<p>old</p>", "https://example.test/");
+        waiting.Navigate("https://example.test/next");
+        Program.EqS("URL replaces stale HTML", waiting.pendingHtml, "");
+        Program.EqS("URL clears stale base", waiting.pendingHtmlBase, "");
+        waiting.LoadHtml("<p>new</p>", "");
+        Program.EqS("HTML replaces queued URL", waiting.pendingInitUrl, "");
+        Program.EqS("last navigation wins", waiting.pendingHtml, "<p>new</p>");
         waiting.SetClip("11,23,100,200");
         Program.Eq("queued bounds and clip before controller", waiting.frameSet && waiting.fx == 11
             && waiting.fh == 200 && waiting.clipSet && waiting.visible ? 1 : 0, 1);
@@ -105,6 +168,9 @@ class Program {
         // _2 的自有方法从 61 起。这三个槽位曾整体多算 5 位：get_CookieManager
         // 读到 vtable 之外的内存（E_INVALIDARG），"往网页视图里种 Cookie"
         // 这条路从来没通——客户端登录了，后台网页仍落到登录页。
+        Program.Eq("slot virtual host mapping", WebView2.SlotSetVirtualHostMapping(), 71);
+        Program.Eq("slot profile", WebView2.SlotGetProfile(), 105);
+        Program.Eq("slot clear browsing data", WebView2.SlotClearBrowsingData(), 10);
         Program.Eq("slot cookie manager", WebView2.SlotGetCookieManager(), 66);
         Program.Eq("slot add resource resp",
             WebView2.SlotAddWebResourceResponseReceived(), 61);
@@ -146,7 +212,7 @@ class Program {
             Program.EqS("cookie queued url", wv.pendingCookies[0].url,
                 "http://127.0.0.1:8090/admin/dashboard");
         }
-        if (fails != 0) { throw new Exception("WebView interop regression"); }
+        return fails == 0 ? 0 : 1;
     }
 
     // 测试字面量助手：源文件里不写裸转义，用码位拼出 "、\。

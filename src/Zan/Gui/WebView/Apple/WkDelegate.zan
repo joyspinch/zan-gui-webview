@@ -104,14 +104,23 @@ internal static class WkDelegate {
         if (k == "URL") { v.Events.Add(new WkEvent(k, MacWebView.GetUrl(v.Handle))); }
         else if (k == "title") { v.Events.Add(new WkEvent(k, MacWebView.GetTitle(v.Handle))); }
         else if (k == "estimatedProgress") { v.Events.Add(new WkEvent(k, "", (int)(Wk.Number(wv, k) * 100.0))); }
-        else if (k == "loading") { v.Events.Add(new WkEvent(k, "", Wk.Bool(wv, "isLoading") ? 1 : 0)); }
-        else { v.Events.Add(new WkEvent(k, "", (int)Wk.Send(wv, k) & 255)); }
+        else if (k == "loading") {
+            bool loading = Wk.Bool(wv, "isLoading");
+            v.IsLoadingState = loading;
+            v.Events.Add(new WkEvent(k, "", loading ? 1 : 0));
+        } else {
+            int val = (int)Wk.Send(wv, k) & 255;
+            if (k == "canGoBack") { v.CanGoBackState = val != 0; }
+            else if (k == "canGoForward") { v.CanGoForwardState = val != 0; }
+            v.Events.Add(new WkEvent(k, "", val));
+        }
     }
     [UnmanagedCallersOnly]
     static void Start(nint self, nint cmd, nint wv, nint nav) {
         MacWebViewInstance? v = Wk.View(wv);
         if (v == null) { return; }
         v.LastStatus = 0;
+        v.IsLoadingState = true;
         v.Events.Add(new WkEvent("start", v.LastRequestUrl != "" ? v.LastRequestUrl : MacWebView.GetUrl(v.Handle)));
     }
     [UnmanagedCallersOnly]
@@ -121,6 +130,7 @@ internal static class WkDelegate {
     static void End(nint wv, string error) {
         MacWebViewInstance? v = Wk.View(wv);
         if (v == null) { return; }
+        v.IsLoadingState = false;
         v.NavSeq = v.NavSeq + 1;
         v.Events.Add(new WkEvent("URL", MacWebView.GetUrl(v.Handle)));
         v.Events.Add(new WkEvent("title", MacWebView.GetTitle(v.Handle)));

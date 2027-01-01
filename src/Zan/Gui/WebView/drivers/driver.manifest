@@ -1,2 +1,2 @@
-# WebView2.IsAvailable resolves the loader through Interop.Load on Windows.
-WebView2Loader if WebView2_IsAvailable
+# WebView2Loader.dll is embedded via [embed] in zan.pkg and extracted to %LOCALAPPDATA% at runtime.
+# No sidecar DLL copy beside the executable is needed.

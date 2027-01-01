@@ -9,3 +9,7 @@ capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
 Zan.Gui = { version = "^2.0.0", source = "github:joyspinch/zan-gui#main" }
+
+[embed]
+webview/win-x64/WebView2Loader.dll = "src/Zan/Gui/WebView/drivers/win-x64/WebView2Loader.dll" if WebView2_LoaderX64
+webview/win-arm64/WebView2Loader.dll = "src/Zan/Gui/WebView/drivers/win-arm64/WebView2Loader.dll" if WebView2_LoaderArm64

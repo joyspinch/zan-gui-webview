@@ -1,0 +1,122 @@
+using System;
+using System.Threading;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Overlay;
+using Zan.Gui.WebView;
+
+// An offline session marker must survive both a hidden parent and an inactive pane.
+class ClipProbe : WebView {
+    public bool clipped;
+    public bool blocked;
+    public override void OnClipChanged(string spec, bool blockInput) {
+        this.clipped = spec != this.LastX.ToString() + "," + this.LastY.ToString() + "," + this.LastW.ToString() + "," + this.LastH.ToString();
+        this.blocked = blockInput;
+        base.OnClipChanged(spec, blockInput);
+    }
+}
+
+class NativeTabsCheck : Window {
+    private ClipProbe browser = new ClipProbe();
+    private Node tabs = new Node(NodeKind.Tabs);
+    private Node pane = new Node(NodeKind.Column);
+    private Node picker = new Node(NodeKind.Select);
+    private int ticks;
+    private int handle;
+    private int step;
+    private int loads;
+    private bool retained;
+    private bool hidden;
+    private bool menuVisible;
+    private bool drawerVisible;
+    private static int result = 1;
+
+    protected override void OnLoad() {
+        this.Title = "内嵌网页 · 切换与浮层验证";
+        this.tabs.Items.Add("工作台");
+        this.tabs.Items.Add("指南");
+        this.picker.Items.Add("全部店铺");
+        this.picker.Items.Add("最近访问");
+        this.picker.Items.Add("已收藏");
+        this.picker.SelectedIndex = 0;
+        NodeStyle style = new NodeStyle(); style.WidthPx = 200; this.picker.Style = style;
+        this.pane.Add(this.picker);
+        Node content = new Node(NodeKind.NativeView);
+        content.Flex = 1;
+        content.Embed = this.browser;
+        this.pane.Add(content);
+        this.tabs.Add(this.pane);
+        this.tabs.Add(new Node(NodeKind.Column));
+        this.SetRoot(this.tabs);
+        this.browser.AddMessageHandler("test");
+        this.browser.MessageReceived = (string channel, string text) => {
+            if (channel != "test") { return; }
+            if (text == "loaded") { this.loads = this.loads + 1; }
+            if (text == "retained") { this.retained = true; }
+        };
+        this.browser.LoadHtml("<!doctype html><meta charset=utf-8><body style='padding:100px 60px;background:#d5f1ed;color:#164743;font:22px sans-serif'>内嵌网页<br><input id='draft' style='margin-top:20px;font-size:20px'><script>window.webkit.messageHandlers.test.postMessage('loaded')</script>");
+        long taskId = Task.Spawn(this.RunLoop());
+        if (taskId == 0L) { this.Close(); }
+    }
+
+    async void RunLoop() {
+        while (!this.Closed) {
+            await Task.Delay(100);
+            if (this.Closed) { return; }
+            this.Dispatch(() => { this.Tick(); });
+        }
+    }
+
+    private void Tick() {
+        this.ticks = this.ticks + 1;
+        this.browser.Poll();
+        if (this.ticks > 200) { Console.WriteLine("FAIL timeout"); this.Close(); return; }
+        if (this.loads == 0) { return; }
+        this.step = this.step + 1;
+        if (this.step == 1) {
+            this.handle = this.browser.handle;
+            this.browser.EvalAsync("document.getElementById('draft').value='保留未提交的草稿'");
+        }
+        if (this.step == 11 || this.step == 21 || this.step == 31) {
+            if (!this.browser.LastVisible && this.browser.Attached) { this.hidden = true; }
+            else { Console.WriteLine("FAIL hidden pane detached or visible"); this.Close(); return; }
+        }
+        if (this.step == 8 || this.step == 18) { this.tabs.SelectedIndex = 1; }
+        if (this.step == 13 || this.step == 23) { this.tabs.SelectedIndex = 0; }
+        if (this.step == 28) { this.pane.Visible = false; }
+        if (this.step == 33) { this.pane.Visible = true; }
+        if (this.step == 40) { this.picker.Expanded = true; Console.WriteLine("menu"); }
+        if (this.step == 45) {
+            this.menuVisible = this.browser.LastVisible && this.browser.clipped;
+            Console.WriteLine("menu-ready");
+        }
+        if (this.step == 62) { this.picker.Expanded = false; }
+        if (this.step == 70) { Layer.Drawer(this, "筛选条件", "当前工作台", "right"); Console.WriteLine("drawer"); }
+        if (this.step == 76) {
+            this.drawerVisible = this.browser.LastVisible && this.browser.blocked && this.browser.clipped;
+            Console.WriteLine("drawer-ready");
+        }
+        if (this.step == 95) { Layer.CloseAll(this); }
+        if (this.step == 100) {
+            this.browser.EvalAsync("if(document.getElementById('draft').value==='保留未提交的草稿')window.webkit.messageHandlers.test.postMessage('retained')");
+        }
+        if (this.step == 115) {
+            Console.WriteLine("loads=" + this.loads.ToString() + " handle=" + this.browser.handle.ToString() + " retained=" + this.retained.ToString());
+            Console.WriteLine("choice=" + this.picker.SelectedIndex.ToString() + " menu=" + this.menuVisible.ToString() + " drawer=" + this.drawerVisible.ToString());
+            if (this.hidden && this.menuVisible && this.drawerVisible && !this.browser.clipped && !this.browser.blocked
+                && this.handle == this.browser.handle && this.handle != 0 && this.loads == 1 && this.retained && this.browser.LastVisible) {
+                NativeTabsCheck.result = 0;
+                Console.WriteLine("PASS session retained");
+            }
+            this.Close();
+        }
+    }
+
+    static int Main() {
+        NativeTabsCheck test = new NativeTabsCheck();
+        test.Width = 960;
+        test.Height = 520;
+        WindowRuntime.Run(test);
+        return NativeTabsCheck.result;
+    }
+}

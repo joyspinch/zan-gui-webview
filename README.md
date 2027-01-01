@@ -2,6 +2,22 @@
 
 通过 `using Zan.Gui.WebView;` 使用 `WebView` 或 `WebViewBox`。基础抽象 `IBrowserView` 与 `BrowserBoxBase` 位于 `Zan.Gui.Browser`。Windows 使用随包提供的 WebView2Loader，macOS 使用系统 WKWebView，Android 使用系统 WebView。
 
+## Windows 单文件
+
+使用当前包的 `zan.pkg` 编译时，WebView2 按目标架构声明加载器资源。x64 资源名为 `webview/win-x64/WebView2Loader.dll`，ARM64 为 `webview/win-arm64/WebView2Loader.dll`。交付前检查 EXE 资源表，编译目录可能另有 SDK 暂存的 DLL。组件从 EXE 读取二进制，在当前用户的本地应用数据目录校验和缓存后用绝对路径加载。不要在应用内改动全局 DLL 搜索路径。
+
+`WebView2.IsAvailable()` 只检测加载器和导出入口。`WebView2.RuntimeVersion()` 获取浏览器版本，未检测到时返回空字符串。客户端需要 Microsoft Edge WebView2 Runtime。组件创建失败可读取 `WebView2.LastStartupError()`。控件挂载时使用宿主的实际可见状态，已挂载视图的导航由原生窗口线程执行。
+
+用 Windows x64 控制台配置编译 [离线自检](tests/gui/WebView2Check.zan)，不传加载器的 `--embed` 参数。把 EXE 单独放入空目录运行，首屏通过 Navigate 打开临时 file URL，验证预注入的消息桥。第二屏通过 LoadHtml 载入并检查原生消息、导航事件及窗口可见性。诊断输出记录调用次数、开始和完成次数、HRESULT 和阶段，不记录网址。成功退出码为 0。
+
+## 标签页与浮层
+
+将每个浏览器固定在自己的 NativeView 节点中。使用 Tabs 子面板或切换父容器的 Visible。普通切换时无需调用 Navigate、Reload 或重建节点。移除节点会解除挂载并释放浏览器，关闭文档时应清理事件和业务引用。后台页面保留会话和内存，网页自身的定时刷新仍会运行。
+
+GUI 2 的 NativeEmbed 在渲染线程调用 OnClipChanged。Windows WebView2 与 macOS WKWebView 保持原视口，裁掉浮层覆盖的矩形，模态遮罩生效时同时拦截网页输入。完整覆盖时暂时隐藏。其他平台沿用整体隐藏回退。GUI 和 WebView 需一起更新。
+
+[离线实窗测试](tests/gui/NativeTabsCheck.zan)在 macOS 或 Windows x64 独立构建运行。检查隐藏、重新显示、菜单、抽屉、文档加载次数和输入草稿。退出码 0 表示回调及页面状态检查通过。另需检查原生窗口实际遮挡与点击行为。
+
 ## macOS 快速使用
 
 在首次挂载前设置 `Options` 和事件。`WebViewBox` 负责原生视图的布局、轮询和释放。下例的 `box` 为已创建的 `WebViewBox`。

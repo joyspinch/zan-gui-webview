@@ -36,6 +36,7 @@ internal class MacWebViewInstance {
     public int FitPageHeight;
     public int FitZoom = 100;
     public string Clip = "?";
+    public bool HasMask;
     public List<int> Jobs = new List<int>();
     public string LastRequestUrl;
     public int NavSeq;
@@ -45,6 +46,9 @@ internal class MacWebViewInstance {
     public List<string> HandlerNames;
     public Action<string, int, string>? OnResourceResponse = null;
     public bool ResourceHookInstalled;
+    public bool IsLoadingState;
+    public bool CanGoBackState;
+    public bool CanGoForwardState;
 
     public MacWebViewInstance(int handle, nint parentWindow, nint contentView, nint webView, nint userContent) {
         this.Handle = handle;
@@ -157,6 +161,24 @@ internal static class MacWebView {
     internal static nint OnHitTest(nint self, nint cmd, double x, double y) {
         MacWebViewInstance? inst = Wk.View(self);
         if (inst != null && !inst.InputEnabled) { return (nint)0; }
+        // A layer mask only clips drawing. AppKit must also pass clicks through
+        // the holes of non-modal overlays to the parent view.
+        if (inst != null && inst.HasMask) {
+            int px = (int)(x * inst.Scale);
+            int py = (int)((MacWebView.ContentHeight(inst.ContentView) - y) * inst.Scale);
+            bool inside = false;
+            foreach (string piece in inst.Clip.Split(";")) {
+                List<string> n = piece.Split(",");
+                if (n.Count != 4) { continue; }
+                int dx = px - Convert.ToInt32(n[0]);
+                int dy = py - Convert.ToInt32(n[1]);
+                if (dx >= 0 && dx < Convert.ToInt32(n[2]) && dy >= 0 && dy < Convert.ToInt32(n[3])) {
+                    inside = true;
+                    break;
+                }
+            }
+            if (!inside) { return (nint)0; }
+        }
         if (MacWebView.origHitTestImp == (nint)0) { return (nint)0; }
         return NativeMemory.InvokeWithCC<nint>("c", MacWebView.origHitTestImp, self, cmd, x, y);
     }
@@ -450,20 +472,17 @@ internal static class MacWebView {
 
     public static bool CanGoBack(int h) {
         MacWebViewInstance? inst = MacWebView.Get(h);
-        if (inst == null || inst.WebView == (nint)0) { return false; }
-        return (NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, MacWebView.MacSel("canGoBack")) & 0xFF) != 0;
+        return inst != null && inst.CanGoBackState;
     }
 
     public static bool CanGoForward(int h) {
         MacWebViewInstance? inst = MacWebView.Get(h);
-        if (inst == null || inst.WebView == (nint)0) { return false; }
-        return (NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, MacWebView.MacSel("canGoForward")) & 0xFF) != 0;
+        return inst != null && inst.CanGoForwardState;
     }
 
     public static bool IsLoading(int h) {
         MacWebViewInstance? inst = MacWebView.Get(h);
-        if (inst == null || inst.WebView == (nint)0) { return false; }
-        return (NativeMemory.InvokeWithCC<int>("c", MacWebView.fnObjcMsgSend, inst.WebView, MacWebView.MacSel("isLoading")) & 0xFF) != 0;
+        return inst != null && inst.IsLoadingState;
     }
 
     public static int NavSeq(int h) {

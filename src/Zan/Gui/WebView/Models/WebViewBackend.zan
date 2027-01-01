@@ -31,7 +31,6 @@ public partial class WebViewBackend {
         WebView2? w = WebView2.Get(h);
         if (w != null) {
             w.Dispose();
-            WebView2.Remove(h);
         }
         #elif MACOS
         MacWebView.Destroy(h);
@@ -73,8 +72,7 @@ public partial class WebViewBackend {
 
     // 把本帧未被遮挡的区域下发给原生视图。`spec` 是
     // "x,y,w,h;..." 的矩形并集（客户区坐标），"" = 完全被盖住，
-    // 应该隐藏。签名匹配 Gui.NativeClipFn，由 WebView.Render 登记给
-    // App，帧末统一回调（委托是纯函数指针，所以这里是静态方法）。
+    // 应该隐藏。由 WebView.OnClipChanged 在宿主线程调用。
     public static void ApplyClip(int h, string spec) {
         #if WINDOWS
         WebView2? v = WebView2.Get(h);

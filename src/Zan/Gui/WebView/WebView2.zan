@@ -1,6 +1,8 @@
 using System;
+using System.Threading;
 using System.IO;
 using System.Collections.Generic;
+using Zan.Gui;
 
 namespace Zan.Gui.WebView;
 
@@ -73,6 +75,20 @@ public partial class WebView2 {
     public Gate evalGate = new Gate();
     public Gate cookieGate = new Gate();
     public string pendingInitUrl = "";
+    private int installingScripts;
+    private bool navigationPosted;
+    private bool attachingCore;
+    private bool pendingDocument;
+    private long navigationAt;
+    private bool navigationRetried;
+    private int navigationRevision;
+    private string firstAddress = "";
+    public int navigationCalls;
+    public int navigationStarts;
+    public int navigationCompletions;
+    public int navigationHr;
+    public int scriptHr;
+    public string navigationError = "";
     // 引擎就绪前挂起的文档级注入脚本：core 未就绪时 AddDocScript 会被静默丢弃，
     // 先排队，待 AttachCore 时在首次导航前补注。
     public List<string> pendingDocScripts = new List<string>();
@@ -99,6 +115,8 @@ public partial class WebView2 {
     public bool contextMenuEnabled;
     public bool devToolsSet;
     public bool contextMenuSet;
+    public int fitPageHeight;
+    public int lastFitZoom;
 
     // ICoreWebView2 的 vtable 槽。
     // 槽 3：get_Settings，读取当前环境设置接口 ICoreWebView2Settings。
@@ -166,6 +184,8 @@ public partial class WebView2 {
     public static int SlotPutIsVisible() { return 4; }
     // 槽 6：put_Bounds，设置渲染区域矩形。
     public static int SlotPutBounds() { return 6; }
+    // 槽 23：NotifyParentWindowPositionChanged，通知宿主窗口位置/DPI 变化。
+    public static int SlotNotifyParentWindowPositionChanged() { return 23; }
     // 槽 24：Close，关闭控制器并拆掉网页宿主窗口。
     public static int SlotControllerClose() { return 24; }
     // 槽 25：get_CoreWebView2，取核心 ICoreWebView2 指针。
@@ -237,23 +257,23 @@ public partial class WebView2 {
 
     // ICoreWebView2_3 的 IID，取 SetVirtualHostNameToFolderMapping 时用。
     internal static string IidWebView2_3() {
-        return "A0D69F1C-1943-4B96-8381-E217E64D65F0";
+        return "A0D6DF20-3B92-416D-AA0C-437A9C727857";
     }
-    // ICoreWebView2_3 的 vtable 槽 3：SetVirtualHostNameToFolderMapping(hostName, folderPath, accessKind)。
-    public static int SlotSetVirtualHostMapping() { return 3; }
+    // ICoreWebView2_3 的 vtable 槽 71：SetVirtualHostNameToFolderMapping(hostName, folderPath, accessKind)。
+    public static int SlotSetVirtualHostMapping() { return 71; }
 
     // ICoreWebView2_13 的 IID，取 ICoreWebView2Profile 时用。
     internal static string IidWebView2_13() {
         return "F75F09A8-667E-4983-88D6-C8773F315E84";
     }
-    // ICoreWebView2_13 的 vtable 槽 3：get_Profile。
-    public static int SlotGetProfile() { return 3; }
+    // ICoreWebView2_13 的 vtable 槽 105：get_Profile。
+    public static int SlotGetProfile() { return 105; }
     // ICoreWebView2Profile2 的 IID，取 ClearBrowsingData 时用。
     public static string IidProfile2() {
         return "FA740D4B-5EAE-4344-A8AD-74BE31925397";
     }
-    // ICoreWebView2Profile2 的 vtable 槽 3：ClearBrowsingData(kinds, handler)。
-    public static int SlotClearBrowsingData() { return 3; }
+    // ICoreWebView2Profile2 的 vtable 槽 10：ClearBrowsingData(kinds, handler)。
+    public static int SlotClearBrowsingData() { return 10; }
     // COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_SITE：Cookie、各类 DOM 存储、
     // 磁盘缓存与 Service Worker（"退出登录并忘记我"的取值）。
     public static int DataKindsAllSite() { return 0x80; }
@@ -299,16 +319,34 @@ public partial class WebView2 {
         }
     }
 
-    // 存在 WebView2Loader.dll 和运行时环境时为 true。
+    internal static string lastStartupError = "";
+    public static string LastStartupError() { return WebView2.lastStartupError; }
+    internal NativeEmbed? nativeOwner;
+    private long uiThread;
+
+    // This probes only the loader. RuntimeVersion probes the installed browser.
     public static bool IsAvailable() {
         lock (WebView2.tableLock) {
             if (WebView2.createEnv != 0) { return true; }
+            WebView2.lastStartupError = "";
             if (WebView2.loader == 0) {
-                WebView2.loader = Interop.Load("WebView2Loader.dll");
+                #if WINDOWS
+                WebView2.loader = WebView2.LoadBundledLoader();
+                #else
+                return false;
+                #endif
             }
-            if (WebView2.loader == 0) { return false; }
+            if (WebView2.loader == 0) {
+                if (WebView2.lastStartupError == "") {
+                    WebView2.lastStartupError = "加载 WebView2Loader.dll 失败 " + Interop.LastError();
+                }
+                return false;
+            }
             WebView2.createEnv = Interop.Symbol(
                 WebView2.loader, "CreateCoreWebView2EnvironmentWithOptions");
+            if (WebView2.createEnv == 0) {
+                WebView2.lastStartupError = "加载器缺少 WebView2 环境创建入口 " + Interop.LastError();
+            }
             return WebView2.createEnv != 0;
         }
     }
@@ -323,6 +361,7 @@ public partial class WebView2 {
         if (fn == 0) { return ""; }
         WvGetVersionFn call = (WvGetVersionFn)fn;
         nint cell = NativeMemory.Alloc(8);
+        if (cell == 0) { return ""; }
         new Span<long>(cell, 1)[0] = 0;
         int hr = call(0, cell);
         nint s = new Span<long>(cell, 1)[0];
@@ -339,12 +378,16 @@ public partial class WebView2 {
     public static int Create(nint hwnd, string profileId) {
         if (hwnd == 0) { return 0; }
         if (!WebView2.IsAvailable()) { return 0; }
-        if (!WebView2.comReady) {
-            Com.Initialize();
-            WebView2.comReady = true;
+        // Com.Initialize uses thread-local state. A process-wide flag cannot certify a new STA.
+        int init = Com.Initialize();
+        if (!Com.Ok(init)) {
+            WebView2.lastStartupError = "COM STA 初始化失败 HRESULT " + Convert.ToString(init);
+            return 0;
         }
+        WebView2.comReady = true;
 
         WebView2 w = new WebView2();
+        w.uiThread = Thread.CurrentId();
         w.disposed = false;
         w.sinkInvokes = new List<nint>();
         w.sinkObjs = new List<nint>();
@@ -441,11 +484,37 @@ public partial class WebView2 {
         return h;
     }
 
+    private static string StartupReason(string stage, int hr) {
+        string error = stage + "失败，HRESULT " + Convert.ToString(hr);
+        if (WebView2.RuntimeVersion() == "") {
+            return error + "\n未检测到可用的 Microsoft Edge WebView2 Runtime，请安装或修复后重试。";
+        }
+        return error + "\n请检查浏览器数据目录的写入权限及占用情况。";
+    }
+
+    private void FailStartup(string stage, int hr) {
+        initFailed = true;
+        readyGate.Signal();
+        #if WINDOWS
+        NativeEmbed? view = nativeOwner;
+        if (view != null) {
+            // Never run a nested modal message loop inside a WebView2 COM callback.
+            view.PostNative(() => {
+                if (!this.disposed) {
+                    WebView2.lastStartupError = WebView2.StartupReason(stage, hr);
+                    WebView2.ReportStartupFailure(this.host, WebView2.lastStartupError);
+                }
+            });
+        }
+        #endif
+    }
+
     // 启动序列：建宿主子窗口 → 异步发起 Environment 创建流水线（非阻塞，零消息泵）→
     // 待 OnController 回调触发后由主消息循环自然挂载 core 并应用几何。
     public bool Start(nint hwnd, string profileId) {
         host = WebView2.CreateHost(hwnd);
         if (host == 0) {
+            WebView2.lastStartupError = "无法创建浏览器子窗口";
             initFailed = true;
             return false;
         }
@@ -458,6 +527,7 @@ public partial class WebView2 {
         int hr = create(0, folder, 0, envSink);
         Wide.Free(folder);
         if (!Com.Ok(hr)) {
+            WebView2.lastStartupError = WebView2.StartupReason("创建浏览器环境", hr);
             initFailed = true;
             return false;
         }
@@ -472,6 +542,7 @@ public partial class WebView2 {
     // 在 Controller 回调就绪后挂载事件并应用排队的几何与状态。
     public void AttachCore() {
         if (core == 0) { return; }
+        attachingCore = true;
         navSink = this.Sink((nint)WebView2.OnNavigationCompleted);
         navToken = this.Subscribe(WebView2.SlotAddNavigationCompleted(), navSink);
         startSink = this.Sink((nint)WebView2.OnNavigationStarting);
@@ -532,20 +603,9 @@ public partial class WebView2 {
             }
         }
 
-        // 执行就绪前 pending 的导航
-        if (pendingInitUrl != "") {
-            this.Navigate(pendingInitUrl);
-            pendingInitUrl = "";
-        }
-        // 执行就绪前 pending 的 HTML 载荷（HTML 优先于 URL：两者都挂起
-        // 时以最后挂起的那个为准，HTML 是「就地装载」）。
-        if (pendingHtml != "") {
-            string h = pendingHtml;
-            string b = pendingHtmlBase;
-            pendingHtml = "";
-            pendingHtmlBase = "";
-            this.LoadHtml(h, b);
-        }
+        // The initial page must see its bridge and all document-created scripts.
+        attachingCore = false;
+        this.ScheduleNavigation();
     }
 
     // 异步等待 WebView2 完全就绪（协程挂起，零消息泵，不阻塞 GUI 线程）。

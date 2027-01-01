@@ -22,6 +22,12 @@ public static class Dispatcher {
         return true;
     }
 
+    public static bool HasPending() {
+        lock (Dispatcher.qLock) {
+            return Dispatcher.queue.Count > 0;
+        }
+    }
+
     public static int Drain() {
         List<Action>? batch = null;
         lock (Dispatcher.qLock) {

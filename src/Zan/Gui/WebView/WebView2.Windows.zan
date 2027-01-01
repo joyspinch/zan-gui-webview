@@ -1,9 +1,97 @@
 #if WINDOWS
 using System;
+using System.IO;
 
 namespace Zan.Gui.WebView;
 
 public partial class WebView2 {
+    [DllImport("kernel32", EntryPoint = "CreateFileW")]
+    private static extern nint OpenLoaderForRead(nint path, uint access, uint share, nint attrs, uint mode, uint flags, nint templateFile);
+    [DllImport("kernel32", EntryPoint = "CloseHandle")]
+    private static extern int CloseLoaderFile(nint file);
+
+    private static bool MatchesLoader(string path, byte[] expected) {
+        if (!File.Exists(path) || File.GetSize64(path) != expected.Length) { return false; }
+        byte[] actual = File.ReadAllBytes(path);
+        if (actual.Length != expected.Length) { return false; }
+        for (int i = 0; i < expected.Length; i = i + 1) {
+            if (actual[i] != expected[i]) { return false; }
+        }
+        return true;
+    }
+
+    #if ARM64
+    private static string LoaderArm64() { return "webview/win-arm64/WebView2Loader.dll"; }
+    #else
+    private static string LoaderX64() { return "webview/win-x64/WebView2Loader.dll"; }
+    #endif
+
+    // LoadLibraryW needs a real file. Verify it under a read lock, including on cache hits.
+    private static nint LoadBundledLoader() {
+        #if ARM64
+        string asset = WebView2.LoaderArm64();
+        #else
+        string asset = WebView2.LoaderX64();
+        #endif
+        try {
+            if (!File.EmbedExists(asset)) {
+                // Support legacy builds that deploy the SDK driver beside the executable.
+                string sibling = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath), "WebView2Loader.dll");
+                if (!File.Exists(sibling)) { throw new IOException("缺少内嵌 WebView2Loader.dll"); }
+                return Interop.Load(sibling);
+            }
+            byte[] bytes = File.ReadAllBytes(asset);
+            if (bytes.Length < 64 || bytes[0] != 77 || bytes[1] != 90) {
+                throw new IOException("内嵌 WebView2Loader.dll 数据不完整");
+            }
+            string home = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            if (home == null || home.Length < 3 || home.Substring(1, 2).Replace("\\", "/") != ":/" || !Path.IsPathRooted(home)) {
+                throw new IOException("无法定位本地应用数据目录 LOCALAPPDATA");
+            }
+            string dir = Path.Combine(Path.GetFullPath(home), "Zan/Gui/" + Path.GetDirectoryName(asset)
+                + "/1.0.2903.40-" + Convert.ToString(bytes.Length));
+            Directory.CreateDirectoryRecursive(dir);
+            string path = Path.Combine(dir, "WebView2Loader.dll");
+            if (!WebView2.MatchesLoader(path, bytes)) {
+                string tmp = path + "." + Guid.New() + ".tmp";
+                try {
+                    File.WriteAllBytes(tmp, bytes);
+                    if (!WebView2.MatchesLoader(tmp, bytes)) { throw new IOException("加载器写入校验失败"); }
+                    try { File.Move(tmp, path, true); }
+                    catch (Exception) {
+                        // A concurrent startup may have installed and opened it first.
+                        if (!WebView2.MatchesLoader(path, bytes)) { throw new IOException("无法更新加载器缓存"); }
+                    }
+                } finally { if (File.Exists(tmp)) { File.Delete(tmp); } }
+            }
+            // Hold a read-only, share-read handle from final verification through load.
+            nint wide = Wide.Of(path);
+            if (wide == 0) { throw new IOException("无法转换加载器路径"); }
+            nint file = 0;
+            try {
+                file = WebView2.OpenLoaderForRead(wide, 0x80000000U, 1U, 0, 3U, 0x80U, 0);
+                if (file == (nint)(-1) || file == 0 || !WebView2.MatchesLoader(path, bytes)) { throw new IOException("无法验证加载器缓存"); }
+                return Interop.Load(path);
+            } finally {
+                if (file != (nint)(-1) && file != 0) { WebView2.CloseLoaderFile(file); }
+                Wide.Free(wide);
+            }
+        } catch (Exception ex) { WebView2.lastStartupError = ex.Message; return 0; }
+    }
+
+    [DllImport("user32", EntryPoint = "MessageBoxW")]
+    private static extern int StartupMessage(nint owner, nint message, nint title, int flags);
+    private static bool reportedStartupFailure;
+
+    internal static void ReportStartupFailure(nint owner, string reason) {
+        if (WebView2.reportedStartupFailure) { return; }
+        WebView2.reportedStartupFailure = true;
+        nint title = Wide.Of("WebView2 启动失败");
+        nint message = Wide.Of(reason);
+        try { WebView2.StartupMessage(owner, message, title, 48); }
+        finally { Wide.Free(message); Wide.Free(title); }
+    }
+
     // 宿主子窗口用到的 user32/gdi32。WebView2 的可视层挂在它被
     // 创建时指定的父窗口上，因此每个视图都拿一个自己的子 HWND
     // 当宿主：这样才能按区域裁剪（SetWindowRgn），让右键菜单、

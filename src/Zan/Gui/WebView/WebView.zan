@@ -20,6 +20,7 @@ public class WebView : NativeEmbed, IDisposable {
     private string nativeBase = "";
     private int nativeRevision;
     private bool nativeDestroyed;
+    private int pendingDisposeHandle;
 
     public int handle;
     public string profileId;
@@ -179,7 +180,34 @@ public class WebView : NativeEmbed, IDisposable {
     }
 
     public override void OnDetach() {
+        this.FlushPendingDispose();
         this.ReleaseNative();
+    }
+
+    private void FlushPendingDispose() {
+        int h = this.pendingDisposeHandle;
+        if (h != 0) {
+            this.pendingDisposeHandle = 0;
+            WebViewBackend.Destroy(h);
+        }
+    }
+
+    private void RunNative(Action action) {
+        if (this.Attached && WindowRuntime.IsLogicThread()) {
+            this.PostNative(action);
+        } else {
+            action();
+        }
+    }
+
+    private void RunOnHandle(int target, Action<int> op) {
+        if (this.Attached && WindowRuntime.IsLogicThread()) {
+            this.PostNative(() => {
+                if (this.handle == target) { op(target); }
+            });
+        } else if (this.handle == target) {
+            op(target);
+        }
     }
 
     public void EnsureCreated(nint parentHandle) {
@@ -200,7 +228,10 @@ public class WebView : NativeEmbed, IDisposable {
         }
         #if WINDOWS
         WebView2? backend = WebView2.Get(this.handle);
-        if (backend != null && this.Attached) { backend.nativeOwner = this; }
+        if (backend != null) {
+            if (this.Attached) { backend.nativeOwner = this; }
+            backend.fitPageHeight = this.Options.FitPageHeight;
+        }
         #endif
         this.supported = true;
         for (int i = 0; i < this.pendingHandlers.Count; i = i + 1) {
@@ -249,8 +280,16 @@ public class WebView : NativeEmbed, IDisposable {
 
     public void ReleaseNative() {
         this.nativeRevision = this.nativeRevision + 1;
-        if (this.handle != 0) { WebViewBackend.Destroy(this.handle); }
+        int h = this.handle;
         this.handle = 0;
+        if (h != 0) {
+            if (WindowRuntime.IsLogicThread() && this.Attached) {
+                this.pendingDisposeHandle = h;
+                this.PostNative(() => { this.FlushPendingDispose(); });
+            } else {
+                WebViewBackend.Destroy(h);
+            }
+        }
         this.Handle = (nint)0;
         this.created = false;
         this.supported = true;
@@ -291,7 +330,7 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingHtml = "";
             return;
         }
-        WebViewBackend.Navigate(this.handle, u);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.Navigate(h, u); });
     }
 
     public void LoadHtml(string html, string baseUrl = "") {
@@ -307,13 +346,13 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingUrl = "";
             return;
         }
-        WebViewBackend.LoadHtml(this.handle, safeHtml, safeBase);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.LoadHtml(h, safeHtml, safeBase); });
     }
 
-    public void Back() { if (this.supported && this.handle != 0) { WebViewBackend.Back(this.handle); } }
-    public void Forward() { if (this.supported && this.handle != 0) { WebViewBackend.Forward(this.handle); } }
-    public void Reload() { if (this.supported && this.handle != 0) { WebViewBackend.Reload(this.handle); } }
-    public void Stop() { if (this.supported && this.handle != 0) { WebViewBackend.Stop(this.handle); } }
+    public void Back() { if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.Back(h); }); } }
+    public void Forward() { if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.Forward(h); }); } }
+    public void Reload() { if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.Reload(h); }); } }
+    public void Stop() { if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.Stop(h); }); } }
 
     public bool CanGoBack() {
         return this.supported && this.handle != 0 && WebViewBackend.CanGoBack(this.handle);
@@ -337,19 +376,16 @@ public class WebView : NativeEmbed, IDisposable {
 
     public string Eval(string js) {
         if (!this.supported || this.handle == 0) { return ""; }
+        if (this.Attached && WindowRuntime.IsLogicThread()) {
+            this.RunOnHandle(this.handle, (int h) => { WebViewBackend.Eval(h, js); });
+            return "";
+        }
         return WebViewBackend.Eval(this.handle, js);
     }
 
     public void EvalAsync(string js) {
         if (!this.supported || this.handle == 0) { return; }
-        int target = this.handle;
-        if (this.Attached) {
-            this.PostNative(() => {
-                if (this.handle == target) { WebViewBackend.EvalAsync(target, js); }
-            });
-            return;
-        }
-        WebViewBackend.EvalAsync(target, js);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.EvalAsync(h, js); });
     }
 
     public async string EvalWithResultAsync(string js, int timeoutMs = 5000) {
@@ -374,7 +410,7 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingHandlers.Add(handlerName);
             return;
         }
-        WebViewBackend.AddHandler(this.handle, handlerName);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.AddHandler(h, handlerName); });
     }
 
     public void RemoveMessageHandler(string handlerName) {
@@ -387,7 +423,7 @@ public class WebView : NativeEmbed, IDisposable {
             if (this.pendingHandlers[i] == handlerName) { this.pendingHandlers.RemoveAt(i); }
         }
         if (this.supported && this.handle != 0) {
-            WebViewBackend.RemoveHandler(this.handle, handlerName);
+            this.RunOnHandle(this.handle, (int h) => { WebViewBackend.RemoveHandler(h, handlerName); });
         }
     }
 
@@ -410,7 +446,7 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingScripts.Add(new PendingScriptItem(js, atDocumentEnd));
             return;
         }
-        WebViewBackend.AddScript(this.handle, js, atDocumentEnd);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.AddScript(h, js, atDocumentEnd); });
     }
 
     public void InjectStyle(string css) {
@@ -420,7 +456,7 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingStyles.Add(css);
             return;
         }
-        WebViewBackend.AddStyle(this.handle, css);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.AddStyle(h, css); });
     }
 
     public void ClearInjected() {
@@ -428,7 +464,7 @@ public class WebView : NativeEmbed, IDisposable {
         this.nativeStyles = new List<string>();
         this.pendingScripts = new List<PendingScriptItem>();
         this.pendingStyles = new List<string>();
-        if (this.supported && this.handle != 0) { WebViewBackend.RemoveScripts(this.handle); }
+        if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.RemoveScripts(h); }); }
     }
 
     public string GetCookies(string forUrl) {
@@ -463,22 +499,23 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingCookies.Add(new PendingCookieItem(u, n, v));
             return;
         }
-        WebViewBackend.SetCookie(this.handle, u, n, v);
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.SetCookie(h, u, n, v); });
     }
 
     public void ClearCookies() {
-        if (this.supported && this.handle != 0) { WebViewBackend.ClearCookies(this.handle); }
+        if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.ClearCookies(h); }); }
     }
 
     public void ClearBrowsingData() {
-        if (this.supported && this.handle != 0) { WebViewBackend.ClearData(this.handle); }
+        if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.ClearData(h); }); }
     }
 
     public void SetZoom(int percent) {
         if (!this.supported || this.handle == 0) { return; }
         if (percent < 25) { percent = 25; }
         if (percent > 500) { percent = 500; }
-        WebViewBackend.SetZoom(this.handle, percent);
+        int clamped = percent;
+        this.RunOnHandle(this.handle, (int h) => { WebViewBackend.SetZoom(h, clamped); });
     }
 
     public void OpenDevTools() {
@@ -486,14 +523,14 @@ public class WebView : NativeEmbed, IDisposable {
             this.pendingDevTools = true;
             return;
         }
-        if (this.supported && this.handle != 0) { WebViewBackend.OpenDevTools(this.handle); }
+        if (this.supported && this.handle != 0) { this.RunOnHandle(this.handle, (int h) => { WebViewBackend.OpenDevTools(h); }); }
     }
 
     public void SetDevToolsEnabled(bool enabled) {
         this.devToolsEnabled = enabled;
         this.devToolsExplicit = true;
         if (this.created && this.supported && this.handle != 0) {
-            WebViewBackend.SetDevToolsEnabled(this.handle, enabled);
+            this.RunOnHandle(this.handle, (int h) => { WebViewBackend.SetDevToolsEnabled(h, enabled); });
         }
     }
 
@@ -501,7 +538,7 @@ public class WebView : NativeEmbed, IDisposable {
         this.contextMenuEnabled = enabled;
         this.contextMenuExplicit = true;
         if (this.created && this.supported && this.handle != 0) {
-            WebViewBackend.SetContextMenuEnabled(this.handle, enabled);
+            this.RunOnHandle(this.handle, (int h) => { WebViewBackend.SetContextMenuEnabled(h, enabled); });
         }
     }
 
@@ -520,7 +557,9 @@ public class WebView : NativeEmbed, IDisposable {
     }
 
     public bool Poll() {
-        Dispatcher.Drain();
+        if (Dispatcher.HasPending()) {
+            this.RunNative(() => { Dispatcher.Drain(); });
+        }
         if (this.nativeDestroyed || this.handle == 0) { return false; }
         #if MACOS
         return WkDelegate.Poll(this);

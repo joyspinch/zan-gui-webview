@@ -1,0 +1,128 @@
+#if WINDOWS
+using System;
+using System.IO;
+using System.Threading;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.WebView;
+
+// Offline end-to-end smoke test. Build without explicit --embed and deploy only this EXE.
+class WebView2Check : Window {
+    [DllImport("user32", EntryPoint = "IsWindowVisible")]
+    private static extern int IsWindowVisible(nint hwnd);
+
+    private WebView browser = new WebView("Zan-WebView2Check");
+    private int ticks;
+    private int phase;
+    private int since;
+    private static string firstUrl = "";
+    private static int result = 5;
+
+    protected override void OnLoad() {
+        this.Title = "WebView2 离线自检";
+        this.Width = 680;
+        this.Height = 400;
+        Node content = new Node(NodeKind.NativeView);
+        content.Flex = 1;
+        content.Embed = this.browser;
+        this.browser.AddMessageHandler("test");
+        this.browser.MessageReceived = (string channel, string text) => {
+            if (channel != "test") { return; }
+            if (this.phase == 0 && text == "first") {
+                this.phase = 1;
+                this.since = this.ticks;
+            } else if (this.phase == 2 && text == "second") {
+                this.phase = 3;
+                this.since = this.ticks;
+            }
+        };
+        this.browser.Navigate(WebView2Check.firstUrl);
+        this.SetRoot(content);
+        long taskId = Task.Spawn(this.CheckLoop());
+        if (taskId == 0L) { Console.WriteLine("FAIL polling task"); this.Close(); }
+    }
+
+    static string Page(bool first) {
+        string body = first ? "1 / 2　已打开本地网址" : "2 / 2　已加载内嵌网页";
+        string js = first ? "window.webkit.messageHandlers.test.postMessage('first')"
+                          : "window.chrome.webview.postMessage('test\\tsecond')";
+        return "<!doctype html><meta charset=utf-8><title>WebView2</title>" +
+            "<body style='margin:48px;font:24px sans-serif;color:#135b50;background:#eefaf7'>" +
+            body + "<script>window.addEventListener('load',function(){" + js + "})</script>";
+    }
+
+    void Status(WebView2? view) {
+        Console.WriteLine("phase=" + Convert.ToString(this.phase));
+        if (view == null) { Console.WriteLine("no controller handle"); return; }
+        Console.WriteLine($"ready={view.ready} visible={view.visible} size={view.fw}x{view.fh}");
+        Console.WriteLine($"calls={view.navigationCalls} starts={view.navigationStarts} completed={view.navigationCompletions}");
+        Console.WriteLine($"hr={view.navigationHr} scriptHr={view.scriptHr} status={view.lastStatus}");
+        if (view.navigationError != "") { Console.WriteLine(view.navigationError); }
+    }
+
+    async void CheckLoop() {
+        while (!this.Closed) {
+            await Task.Delay(100);
+            if (this.Closed) { return; }
+            this.Dispatch(() => {
+                this.ticks = this.ticks + 1;
+                this.browser.Poll();
+                WebView2? view = WebView2.Get(this.browser.handle);
+                if (this.ticks == 50 || this.ticks == 150) { this.Status(view); }
+                if (view != null && view.ready && view.fw > 0 && view.fh > 0 && view.visible
+                    && WebView2Check.IsWindowVisible(view.host) != 0 && view.lastStatus == 200
+                    && !view.loading && this.ticks - this.since >= 10) {
+                    if (this.phase == 1 && view.navigationCompletions >= 1) {
+                        this.Status(view);
+                        this.phase = 2;
+                        this.browser.LoadHtml(WebView2Check.Page(false));
+                    } else if (this.phase == 3 && view.navigationCompletions >= 2
+                        && view.navigationStarts >= 2 && view.navigationCalls >= 2) {
+                        this.Status(view);
+                        WebView2Check.result = 0;
+                        Console.WriteLine("PASS visible child, file URL, injected bridge, HTML navigation");
+                        this.Close();
+                        return;
+                    }
+                }
+                if (this.ticks >= 300) {
+                    this.Status(view);
+                    Console.WriteLine("FAIL timeout");
+                    WebView2Check.result = 4;
+                    this.Close();
+                }
+            });
+        }
+    }
+
+    static int Main() {
+        if (!File.EmbedExists("webview/win-x64/WebView2Loader.dll")) {
+            Console.WriteLine("FAIL embedded DLL missing");
+            return 1;
+        }
+        if (!WebView2.IsAvailable()) {
+            Console.WriteLine("FAIL loader " + WebView2.LastStartupError());
+            return 2;
+        }
+        string version = WebView2.RuntimeVersion();
+        if (version == "") {
+            Console.WriteLine("FAIL WebView2 Runtime unavailable");
+            return 3;
+        }
+        Console.WriteLine("WebView2 Runtime " + version);
+        string path = Path.Combine(Path.GetTempPath(), "Zan-WebView2-" + Guid.New() + ".html");
+        try {
+            File.WriteAllText(path, WebView2Check.Page(true));
+            string address = path.Replace("\\", "/").Replace("%", "%25").Replace("#", "%23").Replace(" ", "%20");
+            WebView2Check.firstUrl = address.StartsWith("//") ? "file:" + address : "file:///" + address;
+            WindowRuntime.Run(new WebView2Check());
+        } catch (Exception) {
+            Console.WriteLine("FAIL temporary page or window");
+            WebView2Check.result = 6;
+        } finally {
+            if (File.Exists(path)) { File.Delete(path); }
+        }
+        return WebView2Check.result;
+    }
+}
+#endif
