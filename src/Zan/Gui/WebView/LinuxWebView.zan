@@ -189,12 +189,11 @@ internal static class LinuxWebView {
         }
     }
 
-    internal static LinuxWebViewInstance Get(int h) {
+    internal static LinuxWebViewInstance? Get(int h) {
         if (h <= 0) { return null; }
         lock (LinuxWebView.tableLock) {
             if (LinuxWebView.instances == null) { return null; }
-            LinuxWebViewInstance inst = null;
-            return LinuxWebView.instances.TryGetValue(h, out inst) ? inst : null;
+            return LinuxWebView.instances.ContainsKey(h) ? LinuxWebView.instances[h] : null;
         }
     }
 
@@ -216,7 +215,7 @@ internal static class LinuxWebView {
         if (root == null || root == "") {
             string home = Environment.GetEnvironmentVariable("HOME");
             if (home != null && home != "") { root = Path.Combine(home, ".local/share"); }
-            else { root = "/tmp"; }
+            else { root = Path.GetTempPath(); }
         }
         string dir = Path.Combine(Path.Combine(Path.Combine(root, "zan-gui"), "webview"), safe);
         try { Directory.CreateDirectory(dir); } catch (Exception _e) { return; }
@@ -273,7 +272,7 @@ internal static class LinuxWebView {
     }
 
     public static void Destroy(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null) { return; }
         lock (LinuxWebView.tableLock) {
             if (LinuxWebView.instances != null) { LinuxWebView.instances.Remove(h); }
@@ -285,7 +284,7 @@ internal static class LinuxWebView {
     }
 
     public static void SetFrame(int h, int x, int y, int w, int hh) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || inst.Container == (nint)0) { return; }
         int cw = w > 1 ? w : 1;
         int ch = hh > 1 ? hh : 1;
@@ -302,7 +301,7 @@ internal static class LinuxWebView {
     }
 
     public static void SetVisible(int h, bool visible) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || inst.Container == (nint)0) { return; }
         nint fn = visible ? LinuxWebView.fnGtkWidgetShow : LinuxWebView.fnGtkWidgetHide;
         if (fn != (nint)0) {
@@ -318,7 +317,7 @@ internal static class LinuxWebView {
     }
 
     public static void Navigate(int h, string url) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvLoadUri == (nint)0) { return; }
         string u = url != null ? url : "about:blank";
         inst.LastRequestUrl = u;
@@ -334,7 +333,7 @@ internal static class LinuxWebView {
     }
 
     public static void LoadHtml(int h, string html, string baseUrl) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvLoadHtml == (nint)0) { return; }
         string content = html != null ? html : "";
         string b = baseUrl != null ? baseUrl : "";
@@ -354,7 +353,7 @@ internal static class LinuxWebView {
     }
 
     public static void Back(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst != null && LinuxWebView.fnWvGoBack != (nint)0) {
             NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvGoBack, inst.WebView);
             LinuxWebView.PumpEvents();
@@ -362,7 +361,7 @@ internal static class LinuxWebView {
     }
 
     public static void Forward(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst != null && LinuxWebView.fnWvGoForward != (nint)0) {
             NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvGoForward, inst.WebView);
             LinuxWebView.PumpEvents();
@@ -370,7 +369,7 @@ internal static class LinuxWebView {
     }
 
     public static void Reload(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst != null && LinuxWebView.fnWvReload != (nint)0) {
             NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvReload, inst.WebView);
             LinuxWebView.PumpEvents();
@@ -378,7 +377,7 @@ internal static class LinuxWebView {
     }
 
     public static void Stop(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst != null && LinuxWebView.fnWvStopLoading != (nint)0) {
             NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvStopLoading, inst.WebView);
             LinuxWebView.PumpEvents();
@@ -386,43 +385,43 @@ internal static class LinuxWebView {
     }
 
     public static bool CanGoBack(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvCanGoBack == (nint)0) { return false; }
         LinuxWebView.PumpEvents();
         return NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvCanGoBack, inst.WebView) != 0;
     }
 
     public static bool CanGoForward(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvCanGoForward == (nint)0) { return false; }
         LinuxWebView.PumpEvents();
         return NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvCanGoForward, inst.WebView) != 0;
     }
 
     public static bool IsLoading(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvIsLoading == (nint)0) { return false; }
         LinuxWebView.PumpEvents();
         return NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnWvIsLoading, inst.WebView) != 0;
     }
 
     public static int NavSeq(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         return inst == null ? 0 : inst.NavSeq;
     }
 
     public static int LastStatus(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         return inst == null ? 0 : inst.LastStatus;
     }
 
     public static string LastRequest(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         return inst == null ? "" : inst.LastRequestUrl;
     }
 
     public static string GetUrl(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvGetUri == (nint)0) { return ""; }
         LinuxWebView.PumpEvents();
         nint cstr = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvGetUri, inst.WebView);
@@ -432,7 +431,7 @@ internal static class LinuxWebView {
     }
 
     public static string GetTitle(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvGetTitle == (nint)0) { return ""; }
         LinuxWebView.PumpEvents();
         nint cstr = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvGetTitle, inst.WebView);
@@ -442,7 +441,7 @@ internal static class LinuxWebView {
     }
 
     public static void EvalAsync(int h, string js) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || js == null || js == "") { return; }
         nint p = Marshal.StringToHGlobalUtf8(js);
         if (p == (nint)0) { return; }
@@ -459,7 +458,7 @@ internal static class LinuxWebView {
     }
 
     public static bool AddScript(int h, string js, bool atEnd) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || js == null || LinuxWebView.fnUserScriptNew == (nint)0 || LinuxWebView.fnUcmAddScript == (nint)0) {
             return false;
         }
@@ -480,7 +479,7 @@ internal static class LinuxWebView {
     }
 
     public static bool AddStyle(int h, string css) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || css == null || LinuxWebView.fnUserStyleNew == (nint)0 || LinuxWebView.fnUcmAddStyle == (nint)0) {
             return false;
         }
@@ -500,7 +499,7 @@ internal static class LinuxWebView {
     }
 
     public static void RemoveScripts(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null) { return; }
         if (LinuxWebView.fnUcmRemoveAllScripts != (nint)0) {
             NativeMemory.InvokeWithCC<int>("c", LinuxWebView.fnUcmRemoveAllScripts, inst.UserContent);
@@ -511,7 +510,7 @@ internal static class LinuxWebView {
     }
 
     public static void SetZoom(int h, int percent) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvSetZoom == (nint)0) { return; }
         int clamped = percent < 25 ? 25 : (percent > 500 ? 500 : percent);
         double level = (double)clamped / 100.0;
@@ -520,7 +519,7 @@ internal static class LinuxWebView {
     }
 
     public static void SetDevToolsEnabled(int h, bool enabled) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null) { return; }
         inst.DevToolsEnabled = enabled;
         if (LinuxWebView.fnWvGetSettings != (nint)0 && LinuxWebView.fnSettingsSetDevExtras != (nint)0) {
@@ -532,7 +531,7 @@ internal static class LinuxWebView {
     }
 
     public static void OpenDevTools(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || !inst.DevToolsEnabled) { return; }
         if (LinuxWebView.fnWvGetInspector != (nint)0 && LinuxWebView.fnInspectorShow != (nint)0) {
             nint insp = NativeMemory.InvokeWithCC<nint>("c", LinuxWebView.fnWvGetInspector, inst.WebView);
@@ -544,7 +543,7 @@ internal static class LinuxWebView {
     }
 
     public static void SetContextMenuEnabled(int h, bool enabled) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst != null) { inst.MenuEnabled = enabled; }
     }
 
@@ -565,7 +564,7 @@ internal static class LinuxWebView {
     }
 
     private static void ClearWebsiteData(int h, int types) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || LinuxWebView.fnWvGetDataManager == (nint)0 || LinuxWebView.fnDataManagerClear == (nint)0) {
             return;
         }
@@ -581,7 +580,7 @@ internal static class LinuxWebView {
         long packed = (long)userData;
         int h = (int)(packed >> 16);
         int idx = (int)(packed & 0xFFFFL);
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || idx < 0 || idx >= inst.HandlerNames.Count) { return; }
         string name = inst.HandlerNames[idx];
         string body = "";
@@ -612,7 +611,7 @@ internal static class LinuxWebView {
     }
 
     public static bool AddHandler(int h, string handlerName) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || handlerName == null || handlerName == "" || LinuxWebView.fnUcmRegHandler == (nint)0) {
             return false;
         }
@@ -648,7 +647,7 @@ internal static class LinuxWebView {
     }
 
     public static void RemoveHandler(int h, string handlerName) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || handlerName == null || handlerName == "") { return; }
         ulong sigId = 0UL;
         if (inst.HandlerSignalIds.TryGetValue(handlerName, out sigId)) {
@@ -668,19 +667,19 @@ internal static class LinuxWebView {
     }
 
     public static string TakeMessage(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         if (inst == null || inst.MsgQueue.Count() == 0) { return ""; }
         string msg = inst.MsgQueue.Dequeue();
         return msg;
     }
 
     public static int PendingMessages(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         return inst == null ? 0 : inst.MsgQueue.Count();
     }
 
     public static int DroppedMessages(int h) {
-        LinuxWebViewInstance inst = LinuxWebView.Get(h);
+        LinuxWebViewInstance? inst = LinuxWebView.Get(h);
         return inst == null ? 0 : inst.DroppedCount;
     }
 }
